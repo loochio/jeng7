@@ -1,7 +1,7 @@
 // asset editor plugin - 29 Sept 2025
 
 
-asset_editor_plugin := EnginePlugin.{
+PLUGIN_ASSETS :: EnginePlugin.{
 	name = "assets",
 	proc_init 	= asset_editor_init,
 	proc_deinit = asset_editor_deinit,
@@ -81,19 +81,19 @@ asset_editor_init :: () {
 
 	// Init subwindow UI
 	{ // asset modes
-        r := get_rect(0, xx (window_height-200), 250, 200);
+        r := get_rect(0, xx (g_app.height-200), 250, 200);
         subwindow_info_mode.rect = r;
         subwindow_info_mode.draw = render_subwindow_mode;
         subwindow_info_mode.title_text = "Asset Mode";
     }
     { // file cmds
-        r := get_rect(0, 0, 250, xx(window_height-200));
+        r := get_rect(0, 0, 250, xx(g_app.height-200));
         subwindow_info_file_cmds.rect = r;
         subwindow_info_file_cmds.draw = render_subwindow_file_cmds;
         subwindow_info_file_cmds.title_text = "Files";
     }
     { // asset view
-        r := get_rect(250, 0, xx (window_width-250), xx window_height);
+        r := get_rect(250, 0, xx (g_app.width-250), xx g_app.height);
         subwindow_info_view.rect = r;
         subwindow_info_view.title_text = "Asset View";
         subwindow_info_view.draw = render_subwindow_view;

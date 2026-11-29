@@ -2,21 +2,22 @@
 // v0.6 / 13 Sept 2025
 // v0.6.1 / 29 Nov 2026 - backporting engine iterations + cleanups
 
-window : Window_Type;
-window_width := 0;
-window_height := 0;
-window_center : Vector2;
-window_size : Vector2;
-window_aspect := 1.0;
-window_quit := false;
-
-mute := false;
-music_stream : *Sound_Stream; //@TODO reimplment, disabled for now
-
-exe_path : string;
-root_path : string;
-asset_path : string;
-img_path : string;
+#import "Basic";
+#import "System";
+#import "File";
+#import "File_Utilities";
+#import "String";
+#import "Window_Creation";
+#import "Input";
+#import "Math";
+#import "Random";
+#import "Simp";
+#import "GL";
+#import "GetRect";
+using Sound :: #import "Sound_Player";
+#import "Hash_Table";
+#import "Hash";
+#load "gfx.jai";
 
 
 EngineConfig :: struct {
@@ -29,24 +30,18 @@ EngineConfig :: struct {
 	x := 0;
 	y := 0;
 	bg_color := WHITE;
-
 	asset_folder : string;
 	img_folder := "img";
 	font : string;
-
 	fps := 144;
 	vsync := true;
-
-	plugins : [..] EnginePlugin;
+	plugins : [] EnginePlugin;
 	startup_plugin : string;
 }
-config : EngineConfig;
+g_config : EngineConfig;
 
 EngineProc :: #type ();
-EngineProc_Level :: #type (level_name : string);
 EngineProc_Tick :: #type (dt : float);
-
-active_plugin : *EnginePlugin;
 
 EnginePlugin :: struct {
 	name : string;
@@ -58,6 +53,34 @@ EnginePlugin :: struct {
 	proc_render : EngineProc_Tick;
 }
 
+g_active_plugin : *EnginePlugin;
+
+EngineApp :: struct {
+	type : Window_Type;
+	width := 0;
+	height := 0;
+	center : Vector2;
+	size : Vector2;
+	aspect := 1.0;
+	quit := false;
+	
+	TIME_DT_MAX 	: float : 0.15;
+	time_dt 		: float = 0.;
+	time_prev		: float = 0.;
+	fps 			: float = 0.;
+}
+g_app := EngineApp.{};
+
+
+mute := false;
+music_stream : *Sound_Stream; //@TODO reimplment, disabled for now
+
+exe_path : string;
+root_path : string;
+asset_path : string;
+img_path : string;
+
+
 debug_ui_enabled := true; //@TODO probably clean this up
 
 ENABLE_FRUSTRUM_CULLING :: false;
@@ -65,11 +88,6 @@ ENABLE_FRUSTRUM_CULLING :: false;
 WINDOW_SCALE_DEFAULT :: 1.;
 forced_window_scale_x := WINDOW_SCALE_DEFAULT;
 forced_window_scale_y := WINDOW_SCALE_DEFAULT;
-
-engine_dt: float = 0.;
-last_time:  float64;
-DT_MAX : float : 0.15;
-fps : float = 0.;
 
 // ui
 hud_font : *Dynamic_Font;
@@ -108,44 +126,44 @@ CYAN 		:: Vector4.{0,1,1,1};
 engine_init :: (cfg : EngineConfig) {
 	log("Initializing ENGINE core\n");
 
-	config = cfg;
+	g_config = cfg;
 	exe_path = get_path_of_running_executable();
 	root_path = path_strip_filename(exe_path);
 	asset_path = join(root_path, cfg.asset_folder);
 	img_path = join(asset_path, cfg.img_folder);
 
-	window_width = config.window_width;
-	window_height = config.window_height;
+	g_app.width = g_config.window_width;
+	g_app.height = g_config.window_height;
 	resize_viewport();
 	engine_ui_init();
 
-	window = create_window(window_name=cfg.name, 
-		width=window_width, height=window_height,
+	g_app.type = create_window(window_name=cfg.name, 
+		width=g_app.width, height=g_app.height,
 		window_x = cfg.x, window_y = cfg.y);
 
-	set_render_target(window);
+	set_render_target(g_app.type);
 
 	sound_player_init(.{update_from_a_thread = true});
-
 	shader_init();
 	assets_init();
 
 	//@TODO put behind a runtime config, not sure what that default value needs to be
-	if !config.vsync {
+	if !g_config.vsync {
 		wglSwapIntervalEXT(0);
 	}
 
 	register_commands();
-	set_plugin(config.startup_plugin);
+	set_plugin(g_config.startup_plugin);
 
-	while !window_quit {
+	// engine_tick :: ()
+	while !g_app.quit {
 		reset_temporary_storage();
 	
 		update_window_events();
 		for event : events_this_frame {
 			//@TODO build define out in RELEASE builds
 			if event.type == .QUIT || is_input_pressed(.ESCAPE) {
-	            window_quit = true;
+	            g_app.quit = true;
 	            break;
 	        }
 			getrect_handle_event(event);
@@ -154,10 +172,10 @@ engine_init :: (cfg : EngineConfig) {
 		// window resizing
 		for get_window_resizes() {
             update_window(it.window);
-            if it.window == window {
-                should_reinit := (it.width != window_width) || (it.height != window_height);
-                window_width  = it.width;
-                window_height = it.height;
+            if it.window == g_app.type {
+                should_reinit := (it.width != g_app.width) || (it.height != g_app.height);
+                g_app.width  = it.width;
+                g_app.height = it.height;
 
                 if should_reinit {
                 	engine_ui_resize();
@@ -169,17 +187,14 @@ engine_init :: (cfg : EngineConfig) {
     	Sound.update();
 
     	// time updates
-		now := seconds_since_init();
-    	delta : float64 = now - last_time;
-    	engine_dt = cast(float) delta;
-    	last_time = now;
-    	fps = 1 / engine_dt;
-
-    	if engine_dt > DT_MAX engine_dt = DT_MAX;
-
+    	time_now := cast(float) seconds_since_init();
+		g_app.time_dt = min(time_now - g_app.time_prev, g_app.TIME_DT_MAX);
+		g_app.time_prev = time_now;
+    	g_app.fps = 1.0 / g_app.time_dt;
+    	
     	// UI UPDATE - All UI rendering/polling needs to be handled after this point
     	ui_hit_this_frame = false;
-		ui_per_frame_update(window, xx window_width, xx window_height, now);
+		ui_per_frame_update(g_app.type, xx g_app.width, xx g_app.height, time_now);
 
 	    // ~~~ Engine Input ~~~ 
 	    input_mod_ctrl = is_input_down(.CTRL);
@@ -193,37 +208,37 @@ engine_init :: (cfg : EngineConfig) {
 
     	//@TODO feels hacky, we're only doing this to block kb input
     	if !terminal_enabled {
-    		active_plugin.proc_tick(engine_dt);
+    		g_active_plugin.proc_tick(g_app.time_dt);
     	}
 
 		// ~~~ rendering ~~~ 
 		{
-			c := config.bg_color;
+			c := g_config.bg_color;
 			clear_render_target(c.x, c.y, c.z, c.w);
-			active_plugin.proc_render(engine_dt);
+			g_active_plugin.proc_render(g_app.time_dt);
 			debug_rendering();
-			swap_buffers(window);
+			swap_buffers(g_app.type);
 		}
 
 		//@TODO proper fps
 		//https://github.com/QuattroMusic/6502-Simulator/blob/main/src/engine/core.jai#L49-L65
-		if config.fps != -1 {
-			delay : s32 = cast(s32)((1.0 / config.fps) * 1000);
+		if g_config.fps != -1 {
+			delay : s32 = cast(s32)((1.0 / g_config.fps) * 1000);
 			sleep_milliseconds(delay);
 		}
 	}
 
 	log("Teardown ENGINE core\n");
 	sound_player_shutdown();
-	active_plugin.proc_deinit();
+	g_active_plugin.proc_deinit();
 	assets_reset();
 }
 
 set_plugin :: (plugin : string) {
-	prev := active_plugin;
-	for config.plugins {
+	prev := g_active_plugin;
+	for g_config.plugins {
 		if plugin == it.name {
-			active_plugin = *it;
+			g_active_plugin = *it;
 			break;
 		}
 	}
@@ -233,7 +248,7 @@ set_plugin :: (plugin : string) {
 		prev.proc_deinit();
 	}
 
-	active_plugin.proc_init();
+	g_active_plugin.proc_init();
 }
 
 is_input_pressed :: (key : Key_Code, consume_input := false) -> bool {
@@ -255,11 +270,11 @@ is_input_released :: (key : Key_Code) -> bool {
 }
 
 resize_viewport :: () {
-	if !window_height return;
+	if !g_app.height return;
 
-	window_aspect = window_width / cast(float)window_height;
-	window_center = Vector2.{window_width/2., window_height/2.};
-	window_size = Vector2.{xx window_width, xx window_height};
+	g_app.aspect = g_app.width / cast(float)g_app.height;
+	g_app.center = Vector2.{g_app.width/2., g_app.height/2.};
+	g_app.size = Vector2.{xx g_app.width, xx g_app.height};
 }
 
 
@@ -360,10 +375,11 @@ is_overlap_circle :: (c0 : Vector2, r0 : float, c1 : Vector2, r1 : float) -> boo
 	return dist < (r0 + r1);
 }
 
+//@CLEAN
 //@TODO
-is_overlap_aabb :: (box0 : AABB, box1 : AABB) -> bool {
-	return false;
-}
+//is_overlap_aabb :: (box0 : AABB, box1 : AABB) -> bool {
+//	return false;
+//}
 
 is_overlap_circle_box :: (p0 : Vector2, r0 : float, p1 : Vector2, size1 : Vector2) -> bool{
 	edge_x := clamp(p0.x, p1.x-size1.x/2., p1.x+size1.x/2.);
@@ -418,11 +434,11 @@ is_nearly_equal :: (a : float, b : float) -> bool {
 }
 
 get_window_aspect_scale :: () -> float {
-	if window_aspect > config.aspect {
-		return window_height / cast(float)config.world_height;
+	if g_app.aspect > g_config.aspect {
+		return g_app.height / cast(float)g_config.world_height;
 	}
 	else {
-		return window_width / cast(float)config.world_width;
+		return g_app.width / cast(float)g_config.world_width;
 	}
 }
 
@@ -435,8 +451,8 @@ vec_to_window :: (window_pos : Vector2) -> Vector2 {
 	scale := get_window_aspect_scale();
 	result.x *= scale * forced_window_scale_x;
 	result.y *= scale * forced_window_scale_y;
-	result.x += window_width/2.;
-	result.y += window_height/2.;
+	result.x += g_app.width/2.;
+	result.y += g_app.height/2.;
 	return result;
 }
 
@@ -444,7 +460,7 @@ update_mouse :: (){
 	x, y, success := get_mouse_pointer_position();
 	if success {
 		mouse_pos_window.x = cast(float)x;
-		mouse_pos_window.y = cast(float)(window_height - y); // invery mouse y to start at bottom
+		mouse_pos_window.y = cast(float)(g_app.height - y); // invery mouse y to start at bottom
 	}
 }
 
@@ -553,7 +569,7 @@ texture_save :: (tx : *TextureAsset) {
 	append(*builder, src_len, size_of(s64));
 	append(*builder, tx.source_path);
 
-	path := tprint("%/%.%", config.asset_folder, tx.guid, TEXTURE_EXT);
+	path := tprint("%/%.%", g_config.asset_folder, tx.guid, TEXTURE_EXT);
 	write_entire_file(path, *builder);
 	reset(*builder);
 	log("Saved %\n", path);
@@ -565,7 +581,7 @@ texture_save :: (tx : *TextureAsset) {
 }
 
 texture_load :: (filename : string) -> *TextureAsset{
-	path := tprint("%/%", config.asset_folder, filename);
+	path := tprint("%/%", g_config.asset_folder, filename);
 	buffer, success := read_entire_file(path);
 
 	if !success {
@@ -586,7 +602,7 @@ texture_load :: (filename : string) -> *TextureAsset{
 	tx.guid = alloc_string(guid_len);
 	consume_u8_and_length(*buffer, tx.guid.data, guid_len);
 
-	tx.path = sprint("%/%.%", config.asset_folder, tx.guid, TEXTURE_EXT);
+	tx.path = sprint("%/%.%", g_config.asset_folder, tx.guid, TEXTURE_EXT);
 	
 	// texture source
 	src_len := 0;
@@ -616,7 +632,7 @@ texture_rename :: (tx : *TextureAsset, guid : string) {
 	string_reset(*tx.guid);
 	tx.guid = sprint(guid);
 	string_reset(*tx.path);
-	tx.path = sprint("%/%.%", config.asset_folder, guid, TEXTURE_EXT);
+	tx.path = sprint("%/%.%", g_config.asset_folder, guid, TEXTURE_EXT);
 }
 
 
@@ -712,7 +728,7 @@ sprite_save :: (asset : *Sprite) {
 	append(*builder, asset.texture_guid);
 
 	// write the final file
-	path := tprint("%/%.%", config.asset_folder, asset.guid, SPRITE_EXT);
+	path := tprint("%/%.%", g_config.asset_folder, asset.guid, SPRITE_EXT);
 	write_entire_file(path, *builder);
 	reset(*builder);
 	log("Saved %\n", path);
@@ -724,7 +740,7 @@ sprite_save :: (asset : *Sprite) {
 }
 
 sprite_load :: (filename : string) -> *Sprite {
-	path := tprint("%/%", config.asset_folder, filename);
+	path := tprint("%/%", g_config.asset_folder, filename);
 	buffer, success := read_entire_file(path);
 
 	if !success {
@@ -766,7 +782,7 @@ sprite_load :: (filename : string) -> *Sprite {
 	consume_u8_and_length(*buffer, spr.guid.data, guid_len);
 
 	//@TODO we aren't using this, we just define the path up there in sprite_save(..)
-	spr.path = sprint("%/%.%", config.asset_folder, spr.guid, SPRITE_EXT);
+	spr.path = sprint("%/%.%", g_config.asset_folder, spr.guid, SPRITE_EXT);
 	
 	// texture source
 	src_len := 0;
@@ -805,7 +821,7 @@ sprite_load_migration_v1_to_v2 :: (spr : *Sprite, buffer : string) {
 	consume_u8_and_length(*buffer, spr.guid.data, guid_len);
 
 	//@TODO we aren't using this, we just define the path up there in sprite_save(..)
-	//spr.path = sprint("%/%.%", config.asset_folder, spr.guid, SPRITE_EXT);
+	//spr.path = sprint("%/%.%", g_config.asset_folder, spr.guid, SPRITE_EXT);
 	
 	// texture source
 	src_len := 0;
@@ -857,7 +873,7 @@ sprite_set_guid :: (sprite : *Sprite, guid : string) {
 	string_reset(*sprite.guid);
 	sprite.guid = sprint(guid);
 	string_reset(*sprite.path);
-	sprite.path = sprint("%/%.%", config.asset_folder, guid, SPRITE_EXT);
+	sprite.path = sprint("%/%.%", g_config.asset_folder, guid, SPRITE_EXT);
 }
 
 sprite_set_texture_guid :: (sprite : *Sprite, guid : string) {
@@ -968,7 +984,7 @@ sound_save :: (sfx : *SoundAsset) {
 	append(*builder, src_len, size_of(s64));
 	append(*builder, sfx.source_path);
 
-	path := tprint("%/%.%", config.asset_folder, sfx.guid, SOUNDS_EXT);
+	path := tprint("%/%.%", g_config.asset_folder, sfx.guid, SOUNDS_EXT);
 	write_entire_file(path, *builder);
 	reset(*builder);
 	log("Saved %\n", path);
@@ -980,7 +996,7 @@ sound_save :: (sfx : *SoundAsset) {
 }
 
 sound_load :: (filename : string) -> *SoundAsset{
-	path := tprint("%/%", config.asset_folder, filename);
+	path := tprint("%/%", g_config.asset_folder, filename);
 	buffer, success := read_entire_file(path);
 
 	if !success {
@@ -1010,7 +1026,7 @@ sound_load :: (filename : string) -> *SoundAsset{
 	sound_resolve(sfx);
 
 	//@TODO leak?
-	sfx.path = sprint("%/%.%", config.asset_folder, sfx.guid, TEXTURE_EXT);
+	sfx.path = sprint("%/%.%", g_config.asset_folder, sfx.guid, TEXTURE_EXT);
 
 	assert(!table_contains(*assets.sounds_table, sfx.guid), "%", sfx.guid);
 	table_set(*assets.sounds_table, sfx.guid, sfx);
@@ -1033,7 +1049,7 @@ sound_set_guid :: (sfx : *SoundAsset, guid : string) {
 	string_reset(*sfx.guid);
 	sfx.guid = sprint(guid);
 	string_reset(*sfx.path);
-	sfx.path = sprint("%/%.%", config.asset_folder, guid, SOUNDS_EXT);
+	sfx.path = sprint("%/%.%", g_config.asset_folder, guid, SOUNDS_EXT);
 }
 
 get_sound :: (guid : string) -> *SoundAsset {
@@ -1179,8 +1195,8 @@ engine_ui_set_theme :: () {
 }
 
 engine_ui_resize :: () {
-	hud_font_pixel_height = cast(s64)(window_height * hud_font_factor);
-	hud_font = get_font_at_size(asset_path, config.font, hud_font_pixel_height);
+	hud_font_pixel_height = cast(s64)(g_app.height * hud_font_factor);
+	hud_font = get_font_at_size(asset_path, g_config.font, hud_font_pixel_height);
     assert(hud_font != null);
 }
 
@@ -1282,17 +1298,17 @@ debug_rendering :: () {
 			draw_text :: (line : s64, format_string: string, args: .. Any) {
 				text := tprint(format_string, ..args);
 				text_width := prepare_text(hud_font, text);
-				text_x := window_width - text_width;
-			    text_y := window_height - hud_font.character_height * line;
+				text_x := g_app.width - text_width;
+			    text_y := g_app.height - hud_font.character_height * line;
 			    draw_prepared_text(hud_font, text_x, text_y, RED);
 			}
-			draw_text(1, "fps=%", formatFloat(fps, trailing_width=2));
+			draw_text(1, "fps=%", formatFloat(g_app.fps, trailing_width=2));
 		}
 	}
 
 	if terminal_enabled {
-		k := window_height * .1;
-		w := cast(float)window_width;
+		k := g_app.height * .1;
+		w := cast(float)g_app.width;
 		r := get_rect(0, 0, w, hud_font.character_height*1.35);
 		text_theme := hud_theme.text_input_theme;
 		text_theme.alignment = .Left;
@@ -1715,7 +1731,7 @@ register_commands :: () {
 
 	register_cmd("toggle_ui", (args: .. Any) { debug_ui_enabled = !debug_ui_enabled; });
 	register_cmd("toggle_mute", (args: .. Any) { toggle_mute(); });
-	register_cmd("fps", (args: .. Any) {  config.fps = ifx config.fps == -1 then 144 else -1; });
+	register_cmd("fps", (args: .. Any) {  g_config.fps = ifx g_config.fps == -1 then 144 else -1; });
 
 	register_cmd("help", (args: .. Any) {
 		print("Registered Commands\n");
@@ -1743,22 +1759,3 @@ register_commands :: () {
 
 	register_cmd("shader_init", (args: .. Any) { shader_init(); } );
 }
-
-
-#import "Basic";
-#import "System";
-#import "File";
-#import "File_Utilities";
-#import "String";
-#import "Window_Creation";
-#import "Input";
-#import "Math";
-#import "Random";
-#import "Simp";
-#import "GL";
-#import "GetRect";
-using Sound :: #import "Sound_Player";
-#import "Hash_Table";
-#import "Hash";
-
-#load "gfx.jai";

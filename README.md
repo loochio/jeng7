@@ -23,15 +23,17 @@ Boot into level editor:
 ```run.bat editor```
 
 # Game/Engine Features
+- plugin support
+- level editor
+- asset manager
+-- sprites
+-- sfx / music
+- level serializer
+- command line terminal
+-- game features
 - nested rendering
 - nested worlds
 - world as a pickup
-- level editor
-- level serializer
-- command line terminal
-- plugin support
-- sprites
-- sfx / music
 
 
 ## How to Play

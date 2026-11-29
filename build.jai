@@ -6,15 +6,15 @@ EXE_NAME := "GameF";
 OUTPUT_PATH := "";
 
 TARGET_PLUGIN_GAME :: #string DONE
-default_plugin := "game";
+STARTUP_PLUGIN :: "game";
 DONE
 
 TARGET_PLUGIN_EDITOR :: #string DONE
-default_plugin := "editor";
+STARTUP_PLUGIN :: "editor";
 DONE
 
 TARGET_PLUGIN_ASSETS :: #string DONE
-default_plugin := "assets";
+STARTUP_PLUGIN :: "assets";
 DONE
 
 DEFINE_DEVELOPER_ON :: #string DONE

@@ -2,7 +2,7 @@
 // Editor v2 - 19 Sept 2025
 
 
-editor_plugin := EnginePlugin.{
+PLUGIN_LVL_EDITOR :: EnginePlugin.{
 	name = "editor",
 	proc_init 	= editor_init,
 	proc_deinit = editor_deinit,
@@ -57,19 +57,19 @@ editor_init :: () {
 
 	// Init subwindow UI
 	{ // level 
-        r := get_rect(0, xx (window_height-120), 600, 120);
+        r := get_rect(0, xx (g_app.height-120), 600, 120);
         subwindow_info_level.rect = r;
         subwindow_info_level.draw = draw_subwindow_level;
         subwindow_info_level.title_text = "Level";
     }
     { // tools
-        r := get_rect(0, 0, 300, window_height/2.);
+        r := get_rect(0, 0, 300, g_app.height/2.);
         subwindow_info_tools.rect = r;
         subwindow_info_tools.draw = draw_subwindow_tools;
         subwindow_info_tools.title_text = "Tools";
     }
     { // details 
-        r := get_rect(0, window_height/2., 300, 400);
+        r := get_rect(0, g_app.height/2., 300, 400);
         subwindow_info_details.rect = r;
         subwindow_info_details.draw = draw_subwindow_details;
         subwindow_info_details.title_text = "Details";
@@ -170,18 +170,18 @@ editor_render :: (dt : float) {
 		// vertical lines
 		nv := 100;
 		for -nv..nv {
-			pos := Vector2.{grid_cell_size*it+origin.x, window_center.y};
+			pos := Vector2.{grid_cell_size*it+origin.x, g_app.center.y};
 			th := ifx it%5 == 0 then 4. else 1.;
-			size := Vector2.{th, xx window_height};
+			size := Vector2.{th, xx g_app.height};
 			c := ifx it==0 then GREEN else GREY;
 			draw_square(pos, size, c);
 		}
 		// horizontal lines
 		nh := 100;
 		for -nh..nh {
-			pos := Vector2.{window_center.x, grid_cell_size*it+origin.y};
+			pos := Vector2.{g_app.center.x, grid_cell_size*it+origin.y};
 			th := ifx it%5 == 0 then 4. else 1.;
-			size := Vector2.{xx window_width, th};
+			size := Vector2.{xx g_app.width, th};
 			c := ifx it==0 then RED else GREY;
 			draw_square(pos, size, c);
 		}
@@ -334,15 +334,15 @@ vec_editor_to_window :: (v : Vector2) -> Vector2 {
 	scale := get_window_aspect_scale() * editor_camera.zoom;
 	result.x *= scale;
 	result.y *= scale;
-	result.x += window_width/2.;
-	result.y += window_height/2.;
+	result.x += g_app.width/2.;
+	result.y += g_app.height/2.;
 	return result;
 }
 
 vec_window_to_editor :: (v : Vector2) -> Vector2 {
 	result := v;
-	result.x -= window_width/2.;
-	result.y -= window_height/2.;
+	result.x -= g_app.width/2.;
+	result.y -= g_app.height/2.;
 	scale := get_window_aspect_scale() * editor_camera.zoom;
 	result.x /= scale;
 	result.y /= scale;

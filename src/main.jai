@@ -1,6 +1,11 @@
 /* main.jai
 Game F prototype
-13 Sept 2025
+
+29 Nov 2026
+Iterations cleaning up code and engine structure.
+Backporting updates from newer forked versions (ex ez2)
+
+13 Sept 2025 
 
 Idea: Recusive level warping
 Inspirations: Coccoon | Patrick's Parabox
@@ -10,8 +15,12 @@ I was encountering undefined behavior when toggling between game/editor.
 This was due to several cases of double freeing memory. woops
 */
 
-engine_cfg := EngineConfig.{
-	name = "Game F",
+#load "game.jai";
+#load "editor.jai";
+#load "asset_editor.jai";
+
+ENGINE_CFG :: EngineConfig.{
+	name = "Game F2",
 	world_width = 640, //1920
 	world_height = 480, //1080
 	window_width = 1920,
@@ -20,30 +29,20 @@ engine_cfg := EngineConfig.{
 	x = 300,
 	y = 100,
 	bg_color = Vector4.{.3,.3,.3,1},
-	
 	asset_folder = "assets",
 	img_folder = "/img",
 	font = "OpenSans-BoldItalic.ttf",
-
 	vsync = false,
+
+	startup_plugin = STARTUP_PLUGIN, // defined in build.jai
+	plugins = EnginePlugin.[
+		PLUGIN_GAME,
+		PLUGIN_LVL_EDITOR,
+		PLUGIN_ASSETS
+	],
 };
 
 main :: () {
-	engine_cfg.startup_plugin = default_plugin;
-
-	array_add(*engine_cfg.plugins, game_plugin);
-
-	#if DEVELOPER {
-		array_add(*engine_cfg.plugins, editor_plugin);
-		array_add(*engine_cfg.plugins, asset_editor_plugin);
-	}
-	
-	engine_init(engine_cfg);
+	engine_init(ENGINE_CFG);
 }
 
-#load "game.jai";
-
-#if DEVELOPER {
-	#load "editor.jai";
-	#load "asset_editor.jai";
-}

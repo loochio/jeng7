@@ -49,7 +49,7 @@ TODO: Fix later
 
 */
 
-game_plugin := EnginePlugin.{
+PLUGIN_GAME :: EnginePlugin.{
 	name = "game",
 	proc_init 	= game_init,
 	proc_deinit = game_deinit,
@@ -170,6 +170,7 @@ PHYSICS_SLEEP_THRESHOLD :: 0.0001;
 PARTITION_CELL_SIZE :: 100.; // world units, needs to be large enough to cover a collider size
 PARTITION_RANGE :: 1;
 
+// @TODO move these to a game state struct
 pause_physics := false;
 enable_collisions := true;
 debug_colliders := false;
@@ -341,8 +342,8 @@ physics_tick :: (using world : *World, dt : float) {
 
 game_render :: (dt : float) {
 	{ // Parent World
-		pos := window_center;
-		size := window_size;
+		pos := g_app.center;
+		size := g_app.size;
 		if active_world.parent == null {
 			draw_square(pos, size, G_BLACK);
 		}
@@ -357,7 +358,7 @@ game_render :: (dt : float) {
 	}
 	
 	{ // Active World, recursive rendering
-		active_world_clip_size := window_height * 0.9;
+		active_world_clip_size := g_app.height * 0.9;
 		clip_size_x := active_world_clip_size * 1.25;
 		clip_size_y := active_world_clip_size;
 		sizex := clip_size_x;
@@ -372,7 +373,7 @@ game_render :: (dt : float) {
 			sizey = lerp(clip_size_y, sc, dt);
 		}
 
-		clip := Box.{window_center.x, window_center.y, sizex, sizey};
+		clip := Box.{g_app.center.x, g_app.center.y, sizex, sizey};
 		pos_in_window := Vector2.{0,0};
 		world_render(active_world, 0, clip, pos_in_window);
 	}
@@ -390,7 +391,7 @@ game_render :: (dt : float) {
 			if a.lifetime <= 0. continue;
 
 			o := offset_index * offset;
-			pos := Vector2.{(xx window_width)-100., (xx window_height)-(100.+o)};
+			pos := Vector2.{(xx g_app.width)-100., (xx g_app.height)-(100.+o)};
 			render_clock(a, 0, Box.{}, pos);
 			offset_index += 1;
 
@@ -418,7 +419,7 @@ game_render :: (dt : float) {
 	draw_text :: (line : s64, format_string: string, args: .. Any) {
 		text := tprint(format_string, ..args);
 		text_width := prepare_text(hud_font, text);
-	    text_y := window_height - hud_font.character_height * line;
+	    text_y := g_app.height - hud_font.character_height * line;
 	    draw_prepared_text(hud_font, 0, text_y, G_WHITE);
 	}
 	draw_text(1, "[E] Pickup");
@@ -432,8 +433,8 @@ game_render :: (dt : float) {
 	if game_paused {
 		text := "PAUSED";
 		text_width := prepare_text(hud_font, text);
-		text_x := (window_width - text_width) / 2;
-	    text_y := window_height * 0.95;
+		text_x := (g_app.width - text_width) / 2;
+	    text_y := g_app.height * 0.95;
 	    draw_prepared_text(hud_font, text_x, xx text_y, G_BLACK);
 	}
 
@@ -612,8 +613,8 @@ vec_world_to_window :: (world_pos : Vector2, world : *World, nests := 0.) -> Vec
 	scale *= get_nest_scale(nests);
 	result.x *= scale * forced_window_scale_x;
 	result.y *= scale * forced_window_scale_y;
-	result.x += window_width/2.;
-	result.y += window_height/2.;
+	result.x += g_app.width/2.;
+	result.y += g_app.height/2.;
 	return result;
 }
 
@@ -956,7 +957,7 @@ world_render :: (using world : *World, nests : float, window_clip : Box, pos_in_
 			ep := vec_world_to_window(a.position, world, nests);
 			ew := a.sprite.frame_size.x;
 			eh := a.sprite.frame_size.y;
-			if ep.x < -ew || ep.x > (window_width+ew) || ep.y < -eh || ep.y > (window_height+eh) 
+			if ep.x < -ew || ep.x > (g_app.width+ew) || ep.y < -eh || ep.y > (g_app.height+eh) 
 				continue;
 		}
 		
@@ -987,8 +988,8 @@ world_render :: (using world : *World, nests : float, window_clip : Box, pos_in_
 		// inlining vec_world_to_window() for clarity
 		pos := a.position - world.camera.position;
 		pos *= scale;
-		pos.x += window_width/2.;
-		pos.y += window_height/2.;
+		pos.x += g_app.width/2.;
+		pos.y += g_app.height/2.;
 		pos += pos_in_window; // recursively add our pos
 
 		draw_sprite(*a.sprite, pos, nscale);
@@ -1043,8 +1044,8 @@ world_render :: (using world : *World, nests : float, window_clip : Box, pos_in_
 			//@TODO duplicated with above sprite rendering, clean this up eventually
 			pos := a.position - world.camera.position;
 			pos *= scale;
-			pos.x += window_width/2.;
-			pos.y += window_height/2.;
+			pos.x += g_app.width/2.;
+			pos.y += g_app.height/2.;
 			pos += pos_in_window; // recursively add our pos
 
 			w := prepare_text(hud_font, "[Q]");
@@ -1070,7 +1071,7 @@ subworld_render := (a : *Actor, nests : float, window_clip : Box, pos_in_window 
 	subclip_size := scalar_to_window(SUBCLIP_SIZE_DEFAULT);
 
 	if a.world.transition_world != null &&  a.world.transition_world == a.child_world {
-		subclip_max := max(window_width*1.25, window_height*1.25);
+		subclip_max := max(g_app.width*1.25, g_app.height*1.25);
 		subclip_size = lerp(SUBCLIP_SIZE_DEFAULT, subclip_max, a.world.transition_progress);
 	}
 	
@@ -1086,8 +1087,8 @@ subworld_render := (a : *Actor, nests : float, window_clip : Box, pos_in_window 
 			"nests=% | win=% | sub=% | intersection=%", nests, window_clip, subclip, intersection);
 
 		origin := pos_in_window;
-		origin.x -= window_width/2.;
-		origin.y -= window_height/2.;
+		origin.x -= g_app.width/2.;
+		origin.y -= g_app.height/2.;
 
 		if nests < WORLD_RENDER_NEST_MAX {
 			world_render(a.child_world, nests+1, intersection, origin);
@@ -2121,8 +2122,8 @@ sign_hide :: () {
 
 // draw a posted note with message text
 sign_render :: (dt : float) {
-	pos := Vector2.{window_width/2., window_height/2.};
-	size_win := Vector2.{xx window_width, xx window_height};
+	pos := Vector2.{g_app.width/2., g_app.height/2.};
+	size_win := Vector2.{xx g_app.width, xx g_app.height};
 	c := G_GREY2;
 	c.w = 0.7;
 	draw_square(pos, size_win, c);
