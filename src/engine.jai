@@ -20,7 +20,7 @@ using Sound :: #import "Sound_Player";
 #import "Hash";
 #load "gfx.jai";
 
-
+// Initial engine configs passed in when starting the main exe.
 EngineConfig :: struct {
 	name : string = "Default";
 	world_width := 640;
@@ -44,6 +44,7 @@ g_config : EngineConfig;
 EngineProc :: #type ();
 EngineProc_Tick :: #type (dt : float);
 
+// Plugin configurations (ex Game, Editor, AssetEditor)
 EnginePlugin :: struct {
 	name : string;
 	proc_init 	: EngineProc;
@@ -52,6 +53,7 @@ EnginePlugin :: struct {
 	proc_render : EngineProc_Tick;
 }
 
+// Application runtime state.
 EngineApp :: struct {
 	// window
 	type : Window_Type;
@@ -378,12 +380,6 @@ is_overlap_circle :: (c0 : Vector2, r0 : float, c1 : Vector2, r1 : float) -> boo
 	return dist < (r0 + r1);
 }
 
-//@CLEAN
-//@TODO
-//is_overlap_aabb :: (box0 : AABB, box1 : AABB) -> bool {
-//	return false;
-//}
-
 is_overlap_circle_box :: (p0 : Vector2, r0 : float, p1 : Vector2, size1 : Vector2) -> bool{
 	edge_x := clamp(p0.x, p1.x-size1.x/2., p1.x+size1.x/2.);
 	edge_y := clamp(p0.y, p1.y-size1.y/2., p1.y+size1.y/2.);
@@ -618,7 +614,6 @@ texture_load :: (filename : string) -> *TextureAsset{
 	assert(!table_contains(*assets.texture_table, tx.guid), "%", tx.guid);
 	table_set(*assets.texture_table, tx.guid, tx);
 
-	//@CLEAN log("\tLoaded Texture: file=% | GUID=%\n", filename, tx.guid);
 	return tx;
 }
 
@@ -796,7 +791,6 @@ sprite_load :: (filename : string) -> *Sprite {
 	assert(!table_contains(*assets.sprite_table, spr.guid), "%", spr.guid);
 	table_set(*assets.sprite_table, spr.guid, spr);
 
-	//@CLEAN log("\tLoaded Sprite: file=% | GUID=%\n", filename, spr.guid);
 	return spr;
 }
 
@@ -804,39 +798,6 @@ sprite_load :: (filename : string) -> *Sprite {
 sprite_load_migration_v1_to_v2 :: (spr : *Sprite, buffer : string) {
 	assert(false, "Migration disabled for now");
 }
-
-/* 
-sprite_load_migration_v1_to_v2 :: (spr : *Sprite, buffer : string) {
-	assert(spr.VERSION == 2, "ver=%", spr.VERSION);
-	consume_u8_and_length(*buffer, cast(*u8)*spr.frame_count, size_of(s64));
-	consume_u8_and_length(*buffer, cast(*u8)*spr.frame_size, size_of(Vector2));
-	consume_u8_and_length(*buffer, cast(*u8)*spr.play_length, size_of(float));
-	consume_u8_and_length(*buffer, cast(*u8)*spr.offset, size_of(Vector2));
-	consume_u8_and_length(*buffer, cast(*u8)*spr.tint, size_of(Vector4));
-	consume_u8_and_length(*buffer, cast(*u8)*spr.loop, size_of(u8));
-	consume_u8_and_length(*buffer, cast(*u8)*spr.default_flip_x, size_of(u8));
-	consume_u8_and_length(*buffer, cast(*u8)*spr.default_flip_y, size_of(u8));
-	
-	// guid
-	guid_len := 0;
-	consume_u8_and_length(*buffer, cast(*u8)*guid_len, size_of(s64));
-	spr.guid = alloc_string(guid_len);
-	consume_u8_and_length(*buffer, spr.guid.data, guid_len);
-
-	//@TODO we aren't using this, we just define the path up there in sprite_save(..)
-	//spr.path = sprint("%/%.%", g_config.asset_folder, spr.guid, SPRITE_EXT);
-	
-	// texture source
-	src_len := 0;
-	consume_u8_and_length(*buffer, cast(*u8)*src_len, size_of(s64));
-	spr.texture_guid = alloc_string(src_len);
-	consume_u8_and_length(*buffer, spr.texture_guid.data, src_len);
-
-	sprite_save(spr);
-
-	log("\tMigrated Sprite Ver% : GUID=%\n", spr.VERSION, spr.guid);
-}
-*/
 
 // set the raw texture pointer, recreate our frame array
 sprite_resolve :: (sprite : *Sprite) {
@@ -867,9 +828,6 @@ sprite_resolve :: (sprite : *Sprite) {
 	}
 
 	sprite.resolved = true;
-
-	//@CLEAN log("\tSprite resolved, GUID=% | Tex.GUID=% frames=%\n", 
-	//	sprite.guid, sprite.texture_asset.guid, sprite.frames.count);
 }
 
 sprite_set_guid :: (sprite : *Sprite, guid : string) {
@@ -1034,7 +992,6 @@ sound_load :: (filename : string) -> *SoundAsset{
 	assert(!table_contains(*assets.sounds_table, sfx.guid), "%", sfx.guid);
 	table_set(*assets.sounds_table, sfx.guid, sfx);
 
-	//@CLEAN log("\tLoaded Sound: file=% | GUID=%\n", filename, sfx.guid);
 	return sfx;
 }
 

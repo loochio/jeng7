@@ -32,22 +32,9 @@ Shifting focus to Aethetic Prototype?
 Still need sprite controllers
 Particle System needs to be reimplemented
 
-
-~~~ Twitch Stuff ~~~
-
-27 Sept 2025 from crispy_penguin
-TODO: Fix later
-
-
-14 Sept 2025 from Moonbase420
-// Dear maintainer: // 
-// Once you are done trying to 'optimize' this routine, 
-// and have realized what a terrible mistake that was, 
-// please increment the following counter as a warning 
-// to the next guy: // 
-// total_hours_wasted_here = 42 //
-
 */
+
+#load "engine.jai";
 
 PLUGIN_GAME :: EnginePlugin.{
 	name = "game",
@@ -57,26 +44,55 @@ PLUGIN_GAME :: EnginePlugin.{
 	proc_render = game_render,
 };
 
+GameState :: struct {
+	actor_guid := 0;
+	active_world : *World;
+
+	paused := false;
+	pause_physics := false;
+	enable_collisions := true;
+	debug_colliders := false;
+}
+gamestate : GameState;
+
+
+// ~~~~~~~ Colors ~~~~~~~ 
+//https://lospec.com/palette-list/pico-8
+G_BLACK 		:: Vector4.{0,0,0, 1};
+G_WHITE 		:: Vector4.{1, 0.945, 0.91, 1};
+G_GREY 			:: Vector4.{0.761, 0.765, 0.78, 1};
+G_GREY2 		:: Vector4.{0.514, 0.463, 0.612, 1}; // purple
+G_GREY3 		:: Vector4.{0.373, 0.341, 0.31, 1};
+G_BLUE			:: Vector4.{0.161, 0.678, 1, 1};
+G_BLUE2			:: Vector4.{0.114, 0.169, 0.325, 1};
+G_RED			:: Vector4.{1, 0, 0.302, 1};
+G_RED2			:: Vector4.{0.494, 0.145, 0.325, 1};
+G_PINK			:: Vector4.{1, 0.467, 0.659, 1};
+G_GREEN 		:: Vector4.{0, 0.894, 0.212, 1};
+G_GREEN2 		:: Vector4.{0, 0.529, 0.318, 1};
+G_YELLOW 		:: Vector4.{1, 0.925, 0.153, 1};
+G_ORANGE 		:: Vector4.{1, 0.639, 0, 1};
+G_ORANGE2 		:: Vector4.{0.671, 0.322, 0.212, 1};
+G_ORANGE3 		:: Vector4.{1, 0.8, 0.667, 1};
+
+
 //@TODO read from game.ini, move to a generic config map in engine.jai
 level_root : string; 	// root level to load from
 level_start : string; 	// level the player will begin in
 
-game_paused := false;
 
 game_init :: () {
-	log("~~ Game Init ~~ \n");
 	register_cheats();
 	game_begin();
 }
 
 game_deinit :: () {
 	game_end();
-	log("~~ Game Deinit ~~\n");
 }
 
 game_begin :: () {
 	log("~~ Game Begin ~~\n");
-	game_paused = false;
+	gamestate = .{};
 
 	//@TODO could move to generic engine.init(), reset flow would change a little for hot reload
 	set_configs("game");
@@ -84,7 +100,7 @@ game_begin :: () {
 	assert(is_valid(level_start));
 
 	// initialize from the root world
-	actor_guid = 0;
+	gamestate.actor_guid = 0;
 	root_world := world_init(level_root);
 	assert(root_world != null);
 	for * worlds {
@@ -92,20 +108,20 @@ game_begin :: () {
 		world_begin(it);
 
 		if it.name == level_start {
-			active_world = it;
+			gamestate.active_world = it;
 		}
 	}
-	assert(active_world != null);
+	assert(gamestate.active_world != null);
 
 	// Possess our first available option
-	for active_world.actors {
+	for gamestate.active_world.actors {
 		if has_flag(it, .CanPossess) {
 			possess(it);
 			break;
 		}
 	}
 
-	log("\tInitial world activation: %\n", active_world.name);
+	log("\tInitial world activation: %\n", gamestate.active_world.name);
 }
 
 game_end :: () {
@@ -115,7 +131,11 @@ game_end :: () {
 		if !is_valid(*it) continue;
 		world_deinit(*it);
 	}
-	active_world = null;
+
+	//@TODO there needs to be a more thorough teardown of gamestate here.
+	gamestate.active_world = null;
+
+	//@TODO move into gamestate
 	active_sign.enabled = false;
 }
 
@@ -136,7 +156,7 @@ game_tick :: (dt : float) {
 		}
 	}
 
-	if game_paused  return;
+	if gamestate.paused  return;
 
 	if active_sign.enabled {
 		if is_input_pressed(81) sign_hide(); //Q to hide
@@ -145,20 +165,20 @@ game_tick :: (dt : float) {
 
 	//@TODO clearing InteractTarget at the begining of the frame because we don't have
 	// an on_overlap_end type of callback yet
-	for active_world.actors { it.flags &= ~.InteractTarget; }
+	for gamestate.active_world.actors { it.flags &= ~.InteractTarget; }
 
 	// Tick root worlds (ones without a parent)
 	// we start from the negative active world's depth, keeping our active world ticked at depth=0
-	world_tick_pure(active_world, dt);
+	world_tick_pure(gamestate.active_world, dt);
 	for worlds {
 		if !is_valid(*it) continue;
-		if it.parent == null world_tick(*it, dt, -active_world.depth);
+		if it.parent == null world_tick(*it, dt, -gamestate.active_world.depth);
 	}
 }
 
 toggle_pause :: () {
-	game_paused = !game_paused;
-	pause_physics = game_paused;
+	gamestate.paused = !gamestate.paused;
+	gamestate.pause_physics = gamestate.paused;
 	play_sound("SFX_pause");
 }
 
@@ -167,12 +187,6 @@ toggle_pause :: () {
 PHYSICS_SLEEP_THRESHOLD :: 0.0001;
 PARTITION_CELL_SIZE :: 100.; // world units, needs to be large enough to cover a collider size
 PARTITION_RANGE :: 1;
-
-// @TODO move these to a game state struct
-pause_physics := false;
-enable_collisions := true;
-debug_colliders := false;
-
 
 //@TODO could move to engine.jai
 is_in_partition_range :: (a0 : *Actor, a1 : *Actor) -> bool {
@@ -194,7 +208,7 @@ get_partition_index_from_world_pos :: (pos : float) -> s64 {
 }
 
 physics_tick :: (using world : *World, dt : float) {
-	if pause_physics return;
+	if gamestate.pause_physics return;
 
 	// update pos
 	for a : actors {
@@ -235,7 +249,7 @@ physics_tick :: (using world : *World, dt : float) {
 	}
 
 	// collision resolution
-	if !enable_collisions return;
+	if !gamestate.enable_collisions return;
 
 	for a : actors {
 		if !a.body.enabled continue;
@@ -293,8 +307,6 @@ physics_tick :: (using world : *World, dt : float) {
 
 						//edge_x := clamp(apos.x, bpos.x-b.body.size.x/2., bpos.x+b.body.size.x/2.);
 						//edge_y := clamp(apos.y, bpos.y-b.body.size.y/2., bpos.y+b.body.size.y/2.);
-						//dx := apos.x - edge_x; //@CLEAN
-						
 
 						//dy := apos.y - edge_y;
 						//if apos.x > bpos.x-b.body.size.x/2. {
@@ -342,7 +354,7 @@ game_render :: (dt : float) {
 	{ // Parent World
 		pos := g_app.center;
 		size := g_app.size;
-		if active_world.parent == null {
+		if gamestate.active_world.parent == null {
 			draw_square(pos, size, G_BLACK);
 		}
 		else {
@@ -350,8 +362,8 @@ game_render :: (dt : float) {
 			//n := -1;
 			//nests := ifx enter then n-active_world.transition_progress else n+active_world.transition_progress;
 			clip := Box.{pos.x, pos.y, size.x, size.y};
-			enter := active_world.transition_enter;
-			world_render(active_world.parent, nests, clip, pos, false);
+			enter := gamestate.active_world.transition_enter;
+			world_render(gamestate.active_world.parent, nests, clip, pos, false);
 		}
 	}
 	
@@ -363,17 +375,17 @@ game_render :: (dt : float) {
 		sizey := clip_size_y;
 
 		// only scale the exit (@TODO for now)
-		if active_world.transition_world != null && !active_world.transition_enter {
-			assert(active_world.transition_progress >= 0);
+		if gamestate.active_world.transition_world != null && !gamestate.active_world.transition_enter {
+			assert(gamestate.active_world.transition_progress >= 0);
 			sc := scalar_to_window(SUBCLIP_SIZE_DEFAULT);
-			dt := active_world.transition_progress;
+			dt := gamestate.active_world.transition_progress;
 			sizex = lerp(clip_size_x, sc, dt);
 			sizey = lerp(clip_size_y, sc, dt);
 		}
 
 		clip := Box.{g_app.center.x, g_app.center.y, sizex, sizey};
 		pos_in_window := Vector2.{0,0};
-		world_render(active_world, 0, clip, pos_in_window);
+		world_render(gamestate.active_world, 0, clip, pos_in_window);
 	}
 	
 
@@ -426,9 +438,9 @@ game_render :: (dt : float) {
 	draw_text(4, "[TAB] Pause");
 	draw_text(5, "[ENTER] Restart");
 
-	draw_text(9, "World: %", active_world.name);
+	draw_text(9, "World: %", gamestate.active_world.name);
 
-	if game_paused {
+	if gamestate.paused {
 		text := "PAUSED";
 		text_width := prepare_text(g_app.font, text);
 		text_x := (g_app.width - text_width) / 2;
@@ -439,8 +451,8 @@ game_render :: (dt : float) {
 	if active_sign.enabled sign_render(dt);
 
 	#if DEVELOPER {
-		if debug_colliders {
-			for a : active_world.actors {
+		if gamestate.debug_colliders {
+			for a : gamestate.active_world.actors {
 				// main body
 				p := vec_world_to_window(a.position, a.world);
 				size := Vector2.{scalar_to_window(a.body.size.x), scalar_to_window(a.body.size.y)};
@@ -490,8 +502,6 @@ WorldTimeFlags :: enum_flags u8 {
 MAX_WORLDS :: 32; // fun fact: 128 worlds adds 1.2 sec to our total compile time (compared to 8 worlds)
 worlds : [MAX_WORLDS] World; //@TODO worlds : Pool(World, MAX_WORLDS);
 MAX_ACTORS_PER_WORLD :: 1024;
-actor_guid := 0;
-active_world : *World;
 
 WORLD_NESTED_SCALE :: 0.5;
 WORLD_NESTED_SCALE_VEC :: Vector2.{WORLD_NESTED_SCALE, WORLD_NESTED_SCALE};
@@ -594,7 +604,7 @@ print_world :: (world : *World, depth := 0) {
 }
 
 print_world_map :: () {
-	root := active_world;
+	root := gamestate.active_world;
 	while root.parent != null {
 		root = root.parent;
 	}
@@ -615,8 +625,8 @@ vec_world_to_window :: (world_pos : Vector2, world : *World, nests := 0.) -> Vec
 
 set_active_world :: (actor : *Actor) {
 	assert(has_flag(actor, .Possessed));
-	active_world = actor.world;
-	active_world.focus = actor;
+	gamestate.active_world = actor.world;
+	gamestate.active_world.focus = actor;
 }
 
 // begin a transition to the specified world, pop to the actor.world.parent if no world provideds
@@ -713,8 +723,6 @@ world_exit :: (a : *Actor) {
 	if new_actor && has_flag(new_actor, .Possessed){
 		set_active_world(new_actor);
 		play_sound("SFX_warp");
-		//@CLEAN
-		//play_sound(.Warp, pitch_min=.7, pitch_max=.7);
 	}
 }
 
@@ -1217,7 +1225,6 @@ level_load :: (name : string, level : *Level) -> bool {
 	consume_u8_and_length(*buffer, cast(*u8)*ver, size_of(s64));
 
 	if ver != level.VERSION {
-		// @CLEAN level_load_v0_to_v1(name, level);
 		assert(false);
 		free(buffer);
 		return true;
@@ -1296,71 +1303,6 @@ level_load :: (name : string, level : *Level) -> bool {
 
 	return true;
 }
-
-//@CLEAN
-/*
-level_load_v0_to_v1 :: (name : string, level : *Level) -> bool {
-	path := tprint("levels/%.level", name);
-	buffer, success := read_entire_file(path);
-
-	if !success {
-		log_error("Failed to load level: %\n", path);
-		return false;
-	}
-
-	// Level should have been freed before hand
-	assert(level.name.count == 0, "%", level.name);
-	assert(level.spawners.count == 0 && level.spawners.data == null);
-
-	// name
-	name_len := 0;
-	consume_u8_and_length(*buffer, cast(*u8)*name_len, size_of(s64));
-	level.name = alloc_string(name_len);
-	consume_u8_and_length(*buffer, level.name.data, name_len);
-
- 	// spawners
-	spawner_len := 0;
-	consume_u8_and_length(*buffer, cast(*u8)*spawner_len, size_of(s64));
-	assert(level.spawners.count == 0);
-	for 0..spawner_len-1 {
-		spawner := ActorSpawner.{};
-		consume_u8_and_length(*buffer, cast(*u8)*spawner, size_of(ActorSpawner));
-
-		len := 0;
-		consume_u8_and_length(*buffer, cast(*u8)*len, size_of(s64));
-		spawner.data = alloc_string(len);
-		consume_u8_and_length(*buffer, spawner.data.data, len);
-
-		//@TODO need to figure out this enum validation
-		if type_of(spawner.type) == ActorType {
-			array_add(*level.spawners, spawner);
-		}
-		else{
-			log_error("\tFailed to parse spawner: % in level=%\n", spawner.type, level.name);
-		}
-
-		{// Validation
-			low, high := enum_range(ActorType);
-			type : s64 = xx spawner.type;
-			assert(type >= low, "%", type);
-			assert(type <= high, "%", type);
-		}
-	}
-
-	if name != level.name {
-		log("\told name [%] detected on level=%, updating name\n", level.name, name);
-		string_reset(*level.name);
-		level.name = sprint(name);
-	}
-
-	level_save(level);
-
-	log("Migrated: name=% | spawners=%\n", level.name, level.spawners.count);
-
-	return true;
-}
-*/
-
 
 level_reset :: (level : *Level) {
 	assert(is_valid(level));
@@ -1445,7 +1387,7 @@ Actor :: struct {
 	strength : u8 = 0;
 	counter := 0; // generic counter used for misc data
 
-	link : s64 = 0; //@CLEAN old, remove
+	link : s64 = 0; //@TODO old, remove
 }
 
 ActorType :: enum s64 #specified {
@@ -1549,11 +1491,11 @@ get_actor :: (aid : s64) -> *Actor {
 }
 
 actor_alloc :: (world : *World, type : ActorType) -> *Actor{
+	gamestate.actor_guid += 1;
 	actor := pool_alloc(*world.actors);
+	actor.id = gamestate.actor_guid;
 	actor.type = type;
 	actor.flags |= .Initialized;
-	actor_guid += 1;
-	actor.id = actor_guid;
 	actor.world = world;
 	assert(is_valid(actor), "type=%", type);
 	return actor;
@@ -1739,8 +1681,6 @@ spawn :: (world : *World, spawner : *ActorSpawner) -> *Actor {
 				if is_holding_item(a1) {
 					item_drop(a1);
 					play_sound("SFX_death");
-					//@CLEAN
-					//play_sound(.Death, vol_min=0.5, vol_max=0.6, pitch_min=0.95, pitch_max=1.1);
 				}
 			}
 		}
@@ -2027,7 +1967,6 @@ item_pickup :: (item : *Actor, owner : *Actor) {
 
 	if !can_pickup_item(item, owner) {
 		sfx := play_sound("SFX_pickup");
-		//@CLEAN sfx := play_sound(.PickupStart, vol_min=0.15, vol_max=0.2, pitch_min=0.4, pitch_max=0.5);
 		return;
 	}
 
@@ -2072,7 +2011,6 @@ item_drop :: (owner : *Actor) {
 	else
 	{
 		play_sound("SFX_throw");
-		//@CLEAN play_sound(.PickupDrop, vol_min=0.15, vol_max=0.2, pitch_min=0.6, pitch_max=0.7);
 	}
 
 	detach(item);
@@ -2089,6 +2027,7 @@ interact :: (target : *Actor, interactor : *Actor) {
 		target.proc_on_interact(target, interactor);
 }
 
+//@TODO move into gamestate
 Sign :: struct {
 	enabled := false;
 	type := SignType.Yellow;
@@ -2112,7 +2051,6 @@ sign_hide :: () {
 	log("sign hide\n");
 	active_sign.enabled = false;
 	play_sound("SFX_pause");
-	//@CLEAN play_sound(.Pause, pitch_min=0.85, pitch_max=0.85);
 }
 
 // draw a posted note with message text
@@ -2174,7 +2112,7 @@ register_cheats :: () {
 				return;
 			}
 
-			for active_world.actors {
+			for gamestate.active_world.actors {
 				if has_flag(it, .Possessed) {
 					world := get_world(name);
 					world_enter(it, world);
@@ -2216,8 +2154,8 @@ register_cheats :: () {
 	*/
 	
 	#if DEVELOPER {
-		register_cmd("colliders", (args: .. Any) { debug_colliders = !debug_colliders; });
-		register_cmd("gas", (args: .. Any) {  enable_collisions = !enable_collisions; });
+		register_cmd("colliders", (args: .. Any) { gamestate.debug_colliders = !gamestate.debug_colliders; });
+		register_cmd("gas", (args: .. Any) {  gamestate.enable_collisions = !gamestate.enable_collisions; });
 	}	
 }
 
@@ -2265,26 +2203,3 @@ set_configs :: (filename : string) {
 	log("\troot: %\n", level_root);
 	log("\tstart: %\n", level_start);
 }
-
-
-// ~~~~~~~ Colors ~~~~~~~ 
-//https://lospec.com/palette-list/pico-8
-G_BLACK 		:: Vector4.{0,0,0, 1};
-G_WHITE :: Vector4.{1, 0.945, 0.91, 1};
-G_GREY :: Vector4.{0.761, 0.765, 0.78, 1};
-G_GREY2 :: Vector4.{0.514, 0.463, 0.612, 1}; // purple
-G_GREY3 :: Vector4.{0.373, 0.341, 0.31, 1};
-G_BLUE	:: Vector4.{0.161, 0.678, 1, 1};
-G_BLUE2	:: Vector4.{0.114, 0.169, 0.325, 1};
-G_RED	:: Vector4.{1, 0, 0.302, 1};
-G_RED2	:: Vector4.{0.494, 0.145, 0.325, 1};
-G_PINK	:: Vector4.{1, 0.467, 0.659, 1};
-G_GREEN :: Vector4.{0, 0.894, 0.212, 1};
-G_GREEN2 :: Vector4.{0, 0.529, 0.318, 1};
-G_YELLOW :: Vector4.{1, 0.925, 0.153, 1};
-G_ORANGE :: Vector4.{1, 0.639, 0, 1};
-G_ORANGE2 :: Vector4.{0.671, 0.322, 0.212, 1};
-G_ORANGE3 :: Vector4.{1, 0.8, 0.667, 1};
-
-
-#load "engine.jai";
