@@ -1,5 +1,6 @@
 // engine.jai - Portable chunk between projects
 // v0.6 / 13 Sept 2025
+// v0.6.1 / 29 Nov 2026 - backporting engine iterations + cleanups
 
 window : Window_Type;
 window_width := 0;
@@ -449,9 +450,10 @@ update_mouse :: (){
 
 // ~~~~~~~ Asset Management ~~~~~~~ 
 
-MAX_ASSETS_TEXTURES :: 4096;
-MAX_ASSETS_SPRITES :: 4096;
-MAX_ASSETS_SOUNDS :: 4096;
+MAX_ASSETS_DEFAULT 	:: 1024;
+MAX_ASSETS_TEXTURES :: MAX_ASSETS_DEFAULT;
+MAX_ASSETS_SPRITES 	:: MAX_ASSETS_DEFAULT;
+MAX_ASSETS_SOUNDS 	:: MAX_ASSETS_DEFAULT;
 
 assets : AssetManager;
 

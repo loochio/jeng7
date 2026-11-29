@@ -10,8 +10,15 @@ Fully copying the engine source code is intended, making it easier to iterate qu
 # Game - RECURSE
 ![Game](screenshot.gif)
 
-## Compile and Run 
+## Compile and Run Game
 ```run.bat```
+
+### Compile and Boot into Different Plugins
+Boot into asset manager:
+```run.bat assets```
+
+Boot into level editor:
+```run.bat editor```
 
 # Game/Engine Features
 - nested rendering
