@@ -36,22 +36,22 @@ editor_init :: () {
 	register_tool(*tool_tilemap);
 	tool = *tool_selection; //default
 
-	register_cmd("save", (args: .. Any) { editor_save(); });
-	register_cmd("load", (args: .. Any) { 
+	terminal_register("save", (args: .. Any) { editor_save(); });
+	terminal_register("load", (args: .. Any) { 
 		if args.count == 1 {
 			arg := args[0];
 			path := tprint("%", arg);
 			editor_load(path); 
 		}
 	});
-	register_cmd("new", (args: .. Any) { 
+	terminal_register("new", (args: .. Any) { 
 		if args.count == 1 {
 			arg := args[0];
 			name := tprint("%", arg);
 			editor_new_level(name); 
 		}
 	});
-	register_cmd("reload", (args: .. Any) { editor_reload(); }); 
+	terminal_register("reload", (args: .. Any) { editor_reload(); }); 
 
 	// Init subwindow UI
 	{ // level 
@@ -84,9 +84,14 @@ editor_deinit :: () {
 	for tool_options {
 		string_reset(*it);
 	}
-	array_reset(*tool_options);
+	array_reset_safe(*tool_options);
 	array_reset_keeping_memory(*tools);
 	tool_index = 0;
+
+	terminal_unregister("save");
+	terminal_unregister("load");
+	terminal_unregister("new");
+	terminal_unregister("reload");
 }
 
 editor_begin :: () {
@@ -662,7 +667,7 @@ has_selection :: () -> bool {
 }
 
 clear_selection :: () {
-	array_reset(*selected_spawner_idxs);
+	array_reset_safe(*selected_spawner_idxs);
 	selection_box = Box.{};
 }
 

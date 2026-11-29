@@ -104,6 +104,7 @@ EngineSound :: struct {
 }
 g_sound := EngineSound.{};
 
+//@TODO move to app state
 exe_path : string;
 root_path : string;
 asset_path : string;
@@ -157,7 +158,7 @@ engine_init :: (cfg : EngineConfig) {
 		wglSwapIntervalEXT(0);
 	}
 
-	register_commands();
+	terminal_init();
 	set_plugin(g_config.startup_plugin);
 
 	// engine_tick :: ()
@@ -166,13 +167,18 @@ engine_init :: (cfg : EngineConfig) {
 	
 		update_window_events();
 		for event : events_this_frame {
-			//@TODO build define out in RELEASE builds
-			if event.type == .QUIT || is_input_pressed(.ESCAPE) {
+			if event.type == .QUIT {
 	            g_app.quit = true;
-	            break;
 	        }
+			#if DEVELOPER {
+				if is_input_pressed(.ESCAPE) {
+		            g_app.quit = true;
+		        }
+			}
 			getrect_handle_event(event);
 	    }
+
+	    if g_app.quit continue;
 
 		// window resizing
 		for get_window_resizes() {
@@ -408,15 +414,6 @@ get_box_intersection :: (a : Box, b : Box) -> bool, Box {
 	return false, Box.{};
 }
 
-string_reset :: (str : *string) {
-	if str.count free(str.data);
-	str.count = 0;
-}
-
-is_valid :: (str : string) -> bool{
-	return str.count > 0;
-}
-
 linear_move :: (position : *Vector2, velocity : *Vector2, dt : float) {
     position.x += velocity.x * dt;
     position.y += velocity.y * dt;
@@ -462,6 +459,91 @@ update_mouse :: (){
 		g_app.mouse_pos_window.y = cast(float)(g_app.height - y); // invery mouse y to start at bottom
 	}
 }
+
+// ~~~~ Array & String Util ~~~~
+
+string_reset :: (str : *string) {
+	if str.count free(str.data);
+	str.count = 0;
+}
+
+is_valid :: (str : string) -> bool{
+	return str.count > 0;
+}
+
+array_reset_safe :: (array: *[] $T) {
+	if array.count > 0 array_reset(array);
+}
+
+
+// ~~~ Memory - Pooling ~~~
+
+Pool :: struct (T : Type, size : s64) {
+	values : [size] T;
+	occupied : [size] bool;
+	head := 0; //@TODO prob remove, always keep this head at 0
+	tail := 0;
+}
+
+pool_reset :: (using pool : *Pool) {
+	tail = 0;
+	for occupied occupied[it_index] = false;
+	for values values[it_index] = .{};
+}
+
+// fast alloc, O(1) (best case) well sort of, we still do a (probably) unnecessary loop
+pool_alloc :: (using pool : *Pool) -> *pool.T {
+	first_pass := true;
+	while tail < occupied.count {
+		if occupied[tail] {
+			tail += 1;
+
+			// try scanning from the beginning once before failing
+			if tail == occupied.count {
+				if first_pass{
+					first_pass = false;
+					tail = head;
+				}
+				else {
+					break;
+				}
+			}
+
+			continue;
+		}
+		assert(tail < occupied.count); //ran out of memory, not sure how we want to handle this
+		occupied[tail] = true;
+		return *values[tail];
+	}
+	assert(false); // failed to alloc mem
+	return null;
+}
+
+// Slow, linear lookup O(n)
+pool_remove :: (pool : *Pool, value : *pool.T) {
+	for pool {
+		if it == value {
+			pool.values[it_index] = .{};
+			pool.occupied[it_index] = false;
+			return;
+		}
+	}
+}
+
+for_expansion :: (pool : *Pool, body : Code, flags : For_Flags) #expand {
+	for idx : 0..pool.values.count-1 {
+		if !pool.occupied[idx] continue;
+
+		value := *pool.values[idx];
+		if !is_valid(value) continue;
+
+		`it := value;
+		`it_index := idx;
+
+		#insert body;
+	}
+}
+
 
 // ~~~~~~~ Asset Management ~~~~~~~ 
 
@@ -530,11 +612,11 @@ assets_reset :: () {
 // ~~~~~~~ Texture Assets ~~~~~~~ 
 
 TextureAsset :: struct {
-	VERSION :: 1;
-	guid : string;
-	path : string; //relative path of this asset
-	source_path : string; //path to source image this asset wraps
-	texture : Texture;
+	VERSION 		:: 1;
+	guid 			: string;
+	path 			: string; //relative path of this asset
+	source_path 	: string; //path to source image this asset wraps
+	texture 		: Texture;
 }
 
 TEXTURE_EXT :: "tasset";
@@ -638,12 +720,10 @@ texture_rename :: (tx : *TextureAsset, guid : string) {
 
 Sprite :: struct {
 	VERSION :: 2;
-
-	//@TODO duplicate, can be moved to Asset struct
 	guid : string;
 	path : string;
-
 	texture_guid : string; 	// serialized, should be a T_* string
+
 	frame_count := 1;
 	frame_size : Vector2;
 	play_length : float = 1.;
@@ -687,6 +767,10 @@ sprite_alloc :: () -> *Sprite {
 }
 
 sprite_free :: (sprite : *Sprite) {
+	string_reset(*sprite.guid);
+	string_reset(*sprite.path);
+	string_reset(*sprite.texture_guid);
+	array_reset_safe(*sprite.frames);
 	sprite.initialized = false;
 	pool_remove(*assets.sprites, sprite);
 }
@@ -812,8 +896,7 @@ sprite_resolve :: (sprite : *Sprite) {
 	assert(sprite.texture != null);
 
 	// initialize frames once we have a valid texture
-	if sprite.frames.count > 0 
-		array_reset(*sprite.frames);
+	array_reset_safe(*sprite.frames);
 
 	fsize := sprite.frame_size;
 	flength := sprite.play_length / sprite.frame_count;
@@ -930,6 +1013,14 @@ sound_alloc :: () -> *SoundAsset {
 	return pool_alloc(*assets.sounds);
 }
 
+sound_free :: (sfx : *SoundAsset) {
+	string_reset(*sfx.guid);
+	string_reset(*sfx.path);
+	string_reset(*sfx.source_path);
+
+	// sfx.sound Sound_Data gets cleaned up by the SoundPlayer module.
+}
+
 sound_save :: (sfx : *SoundAsset) {
 	builder: String_Builder;
 	init_string_builder(*builder);
@@ -986,7 +1077,6 @@ sound_load :: (filename : string) -> *SoundAsset{
 
 	sound_resolve(sfx);
 
-	//@TODO leak?
 	sfx.path = sprint("%/%.%", g_config.asset_folder, sfx.guid, TEXTURE_EXT);
 
 	assert(!table_contains(*assets.sounds_table, sfx.guid), "%", sfx.guid);
@@ -1070,74 +1160,6 @@ toggle_mute :: () {
 	}
 }
 
-
-// ~~~ Pooling ~~~
-
-Pool :: struct (T : Type, size : s64) {
-	values : [size] T;
-	occupied : [size] bool;
-	head := 0; //@TODO prob remove, always keep this head at 0
-	tail := 0;
-}
-
-pool_reset :: (using pool : *Pool) {
-	tail = 0;
-	for occupied occupied[it_index] = false;
-	for values values[it_index] = .{};
-}
-
-// fast alloc, O(1) (best case) well sort of, we still do a (probably) unnecessary loop
-pool_alloc :: (using pool : *Pool) -> *pool.T {
-	first_pass := true;
-	while tail < occupied.count {
-		if occupied[tail] {
-			tail += 1;
-
-			// try scanning from the beginning once before failing
-			if tail == occupied.count {
-				if first_pass{
-					first_pass = false;
-					tail = head;
-				}
-				else {
-					break;
-				}
-			}
-
-			continue;
-		}
-		assert(tail < occupied.count); //ran out of memory, not sure how we want to handle this
-		occupied[tail] = true;
-		return *values[tail];
-	}
-	assert(false); // failed to alloc mem
-	return null;
-}
-
-// Slow, linear lookup O(n)
-pool_remove :: (pool : *Pool, value : *pool.T) {
-	for pool {
-		if it == value {
-			pool.values[it_index] = .{};
-			pool.occupied[it_index] = false;
-			return;
-		}
-	}
-}
-
-for_expansion :: (pool : *Pool, body : Code, flags : For_Flags) #expand {
-	for idx : 0..pool.values.count-1 {
-		if !pool.occupied[idx] continue;
-
-		value := *pool.values[idx];
-		if !is_valid(value) continue;
-
-		`it := value;
-		`it_index := idx;
-
-		#insert body;
-	}
-}
 
 // ~~~ UI ~~~
 
@@ -1239,8 +1261,8 @@ ui_grid_init :: (using lo : *GridLayout) {
 }
 
 ui_grid_deinit :: (using lo : *GridLayout) {
-	array_reset(*column_pct);
-	array_reset(*column_rects);
+	array_reset_safe(*column_pct);
+	array_reset_safe(*column_rects);
 }
 
 ui_col :: (layout : *GridLayout, col := 0) -> Rect {
@@ -1290,7 +1312,7 @@ debug_rendering :: () {
 			//@OPTIMIZE faster lookup with a hash map
 			if found {
 				for g_terminal.cmds { 
-					if cmd == it.text {
+					if cmd == it.cmd {
 						it.proc(args); 
 						g_terminal.enabled = false;
 						break;
@@ -1299,7 +1321,7 @@ debug_rendering :: () {
 			}
 			else {
 				for g_terminal.cmds { 
-					if input == it.text {
+					if input == it.cmd {
 						 it.proc(); 
 						 g_terminal.enabled = false;
 						 break;
@@ -1472,7 +1494,7 @@ tilegrid_reset :: (tg : *TileGrid) {
 	for * tg.layers {
 		string_reset(*it.name);
 	}
-	array_reset(*tg.layers);
+	array_reset_safe(*tg.layers);
 	tg.position = .{};
 }
 
@@ -1638,10 +1660,10 @@ draw_tilemap :: (tilemap_id : s64, slice : u8, window_pos : Vector2, scale := Ve
 }
 
 
-// ~~~~~ Termianl ~~~~~
+// ~~~~~ Terminal ~~~~~
 
 TerminalCommand :: struct {
-	text : string;
+	cmd : string;
 	proc : TerminalCmdProc;
 }
 
@@ -1656,24 +1678,14 @@ g_terminal : EngineTerminal;
 
 TerminalCmdProc :: #type (args: .. Any);
 
-register_cmd :: (text : string, proc : TerminalCmdProc) {
-	// skip duplicates, @TODO not sure if we should log anything?
-	for g_terminal.cmds { if it.text == text return; }
-
-	cmd := TerminalCommand.{ text, proc };
-	array_add(*g_terminal.cmds, cmd);
-
-	//@TODO this cmds array likely needs a cleanup on engine shutdown.
-}
-
 terminal_cmds_auto_complete :: (input: string, data: *void) -> (results: [] string, longest_match_length: int) {
     results: [..] string;
     longest_match_length := 0;
     #if DEVELOPER {
     	for g_terminal.cmds {
-	        count := begins_with_count(it.text, input);
+	        count := begins_with_count(it.cmd, input);
 	        if count == input.count {
-	            array_add(*results, it.text);
+	            array_add(*results, it.cmd);
 	            longest_match_length = max(longest_match_length, input.count);
 	        }
 	        longest_match_length = max(longest_match_length, count);
@@ -1694,23 +1706,38 @@ begins_with_count :: (str: string, prefix: string) -> int {
     return prefix.count;
 }
 
-//@TODO these terminal commands have entered game design territory
-// we'll have to build define these out. maybe? maybe we leave some of these enabled?
-register_commands :: () {
+
+terminal_register :: (cmd : string, proc : TerminalCmdProc) {
+	// skip duplicates, @TODO not sure if we should log anything?
+	for g_terminal.cmds { 
+		if it.cmd == cmd 
+			return; 
+	}
+
+	result := TerminalCommand.{ cmd, proc };
+	array_add(*g_terminal.cmds, result);
+}
+
+terminal_unregister :: (cmd : string)
+{
+	//@TODO unregister + cleanup
+}
+
+terminal_init :: () {
 	#if !DEVELOPER return;
 
-	register_cmd("toggle_ui", (args: .. Any) { g_app.debug_ui_enabled = !g_app.debug_ui_enabled; });
-	register_cmd("toggle_mute", (args: .. Any) { toggle_mute(); });
-	register_cmd("fps", (args: .. Any) {  g_config.fps = ifx g_config.fps == -1 then 144 else -1; });
+	terminal_register("toggle_ui", (args: .. Any) { g_app.debug_ui_enabled = !g_app.debug_ui_enabled; });
+	terminal_register("toggle_mute", (args: .. Any) { toggle_mute(); });
+	terminal_register("fps", (args: .. Any) {  g_config.fps = ifx g_config.fps == -1 then 144 else -1; });
 
-	register_cmd("help", (args: .. Any) {
+	terminal_register("help", (args: .. Any) {
 		print("Registered Commands\n");
 		for g_terminal.cmds {
-			log("\t%\n", it.text);
+			log("\t%\n", it.cmd);
 		}
 	});
 
-	register_cmd("plugin", (args: .. Any) { 
+	terminal_register("plugin", (args: .. Any) { 
 		if args.count == 1 {
 			arg := args[0];
 			name := tprint("%", arg);
@@ -1718,15 +1745,21 @@ register_commands :: () {
 		}
 	});
 
-	register_cmd("game", (args: .. Any) { set_plugin("game"); } );
-	register_cmd("edit", (args: .. Any) { set_plugin("editor"); } );
-	register_cmd("assets", (args: .. Any) { set_plugin("assets"); } );
+	terminal_register("game", (args: .. Any) { set_plugin("game"); } );
+	terminal_register("edit", (args: .. Any) { set_plugin("editor"); } );
+	terminal_register("assets", (args: .. Any) { set_plugin("assets"); } );
 
-	register_cmd("assets_reload", (args: .. Any) { 
+	terminal_register("assets_reload", (args: .. Any) { 
 		assets_reset();
 		assets_init();
 	});
 
-	register_cmd("shader_init", (args: .. Any) { shader_init(); } );
-	register_cmd("cycle_pallet", (args: .. Any) { gfx_cycle_pallet(); } );
+	terminal_register("shader_init", (args: .. Any) { shader_init(); } );
+	terminal_register("cycle_pallet", (args: .. Any) { gfx_cycle_pallet(); } );
+}
+
+terminal_deinit :: () {
+	for g_terminal.cmds {
+		terminal_unregister(it.cmd);
+	}
 }

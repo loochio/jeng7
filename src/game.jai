@@ -82,12 +82,13 @@ level_start : string; 	// level the player will begin in
 
 
 game_init :: () {
-	register_cheats();
+	game_cheats_register();
 	game_begin();
 }
 
 game_deinit :: () {
 	game_end();
+	game_cheats_unregister();
 }
 
 game_begin :: () {
@@ -1058,9 +1059,7 @@ world_render :: (using world : *World, nests : float, window_clip : Box, pos_in_
 		}
 	}
 
-	//@OPTIMIZE move this to an array_reset_safe(..) type of func
-	if sorted_actors.data != null
-		array_reset(*sorted_actors);
+	array_reset_safe(*sorted_actors);
 }
 
 subworld_render := (a : *Actor, nests : float, window_clip : Box, pos_in_window : Vector2) {
@@ -1313,10 +1312,7 @@ level_reset :: (level : *Level) {
 		spawner_reset(it);
 	}
 
-	if level.spawners.data != null {
-		array_reset(*level.spawners);
-	}
-
+	array_reset_safe(*level.spawners);
 	tilegrid_reset(*level.tilegrid);
 }
 
@@ -2086,14 +2082,14 @@ sign_render :: (dt : float) {
 	}
 }
 
-register_cheats :: () {
+game_cheats_register :: () {
 	//@DESIGN these terminal commands are meant to be found in game.
 	// Knowledge based keys, "unlocks" when entered into the game for the first time
 	// Store that unlock state in GameCareer save profile
 	//@TODO terminal auto complete only shows commands you have unlocked
-	register_cmd("reset", (args: .. Any) { game_restart(); });
+	terminal_register("reset", (args: .. Any) { game_restart(); });
 
-	register_cmd("teser", (args: .. Any) { 
+	terminal_register("teser", (args: .. Any) { 
 		// reset and reverse time
 		game_restart(); 
 		for * worlds {
@@ -2102,7 +2098,7 @@ register_cheats :: () {
 		}
 	});
 
-	register_cmd("goto", (args: .. Any) { 
+	terminal_register("goto", (args: .. Any) { 
 		if args.count == 1 {
 			arg := args[0];
 			name := tprint("%", arg);
@@ -2121,42 +2117,19 @@ register_cheats :: () {
 		}
 	});
 
-	register_cmd("map", (args: .. Any) { print_world_map(); });
+	terminal_register("map", (args: .. Any) { print_world_map(); });
+	terminal_register("colliders", (args: .. Any) { gamestate.debug_colliders = !gamestate.debug_colliders; });
+	terminal_register("gas", (args: .. Any) {  gamestate.enable_collisions = !gamestate.enable_collisions; });
+}
 
-	/*
-	register_cmd("rseet", (args: .. Any) { 
-		// typo, deliberately fuck up the screen bc why not?
-		//@TODO the engine level mod needs to be undone after the next restart
-		// Probably stuff this into a GameState struct, ensure we wipe it every restart
-		game_restart(); 
-		//forced_window_scale_y *= -2.; 
-		forced_window_scale_y *= -1.; //@TODO needs to be undone
-		//forced_window_scale_x *= -1.; //@TODO needs to be undone
-		print("force_window_scale_y = %\n", forced_window_scale_y);
-
-		//@DESIGN with the way this fucks up the sprite translations,
-		// I can see a fun idea where the sprite moves out of the way, and we can see behind it.
-		// Put a secret behind there?
-	});
-	*/
-
-	/* @TODO maybe reimplement, active_world.hero was removed
-	register_cmd("fast", (args: .. Any) { 
-		// make hero fast
-		//@DESIGN a more fun idea would decrease the hero tick dt
-		active_world.hero.speed = HERO_SPEED_FAST;
-	});
-
-	register_cmd("slow", (args: .. Any) { 
-		// make hero slow, default
-		active_world.hero.speed = HERO_SPEED_DEFAULT;
-	});
-	*/
-	
-	#if DEVELOPER {
-		register_cmd("colliders", (args: .. Any) { gamestate.debug_colliders = !gamestate.debug_colliders; });
-		register_cmd("gas", (args: .. Any) {  gamestate.enable_collisions = !gamestate.enable_collisions; });
-	}	
+game_cheats_unregister :: ()
+{
+	terminal_unregister("reset");
+	terminal_unregister("teser");
+	terminal_unregister("goto");
+	terminal_unregister("map");
+	terminal_unregister("colliders");
+	terminal_unregister("gas");
 }
 
 // game.ini settings
