@@ -15,9 +15,11 @@ Fully copying the engine source code is intended, making it easier to iterate qu
 
 ### Compile and Boot into Different Plugins
 Boot into asset manager:
+
 ```run.bat assets```
 
 Boot into level editor:
+
 ```run.bat editor```
 
 # Game/Engine Features
