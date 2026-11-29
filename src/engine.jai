@@ -471,11 +471,6 @@ is_valid :: (str : string) -> bool{
 	return str.count > 0;
 }
 
-array_reset_safe :: (array: *[] $T) {
-	if array.count > 0 array_reset(array);
-}
-
-
 // ~~~ Memory - Pooling ~~~
 
 Pool :: struct (T : Type, size : s64) {
@@ -770,7 +765,7 @@ sprite_free :: (sprite : *Sprite) {
 	string_reset(*sprite.guid);
 	string_reset(*sprite.path);
 	string_reset(*sprite.texture_guid);
-	array_reset_safe(*sprite.frames);
+	array_reset(*sprite.frames);
 	sprite.initialized = false;
 	pool_remove(*assets.sprites, sprite);
 }
@@ -896,7 +891,7 @@ sprite_resolve :: (sprite : *Sprite) {
 	assert(sprite.texture != null);
 
 	// initialize frames once we have a valid texture
-	array_reset_safe(*sprite.frames);
+	array_reset(*sprite.frames);
 
 	fsize := sprite.frame_size;
 	flength := sprite.play_length / sprite.frame_count;
@@ -1261,8 +1256,8 @@ ui_grid_init :: (using lo : *GridLayout) {
 }
 
 ui_grid_deinit :: (using lo : *GridLayout) {
-	array_reset_safe(*column_pct);
-	array_reset_safe(*column_rects);
+	array_reset(*column_pct);
+	array_reset(*column_rects);
 }
 
 ui_col :: (layout : *GridLayout, col := 0) -> Rect {
@@ -1494,7 +1489,7 @@ tilegrid_reset :: (tg : *TileGrid) {
 	for * tg.layers {
 		string_reset(*it.name);
 	}
-	array_reset_safe(*tg.layers);
+	array_reset(*tg.layers);
 	tg.position = .{};
 }
 

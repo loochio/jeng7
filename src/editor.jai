@@ -84,7 +84,7 @@ editor_deinit :: () {
 	for tool_options {
 		string_reset(*it);
 	}
-	array_reset_safe(*tool_options);
+	array_reset(*tool_options);
 	array_reset_keeping_memory(*tools);
 	tool_index = 0;
 
@@ -667,7 +667,7 @@ has_selection :: () -> bool {
 }
 
 clear_selection :: () {
-	array_reset_safe(*selected_spawner_idxs);
+	array_reset(*selected_spawner_idxs);
 	selection_box = Box.{};
 }
 

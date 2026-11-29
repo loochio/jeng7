@@ -535,11 +535,11 @@ world_init :: (level_name : string, depth := 0.) -> *World {
 	for w.spawners {
 		if it.type != .WorldEntrance continue;
 
-		level_name := it.data;
-		assert(is_valid(level_name), "%", level_name);
-		if exists(level_name) continue;
+		level_next := it.data;
+		assert(is_valid(level_next), "%", level_next);
+		if exists(level_next) continue;
 
-		world_init(level_name, depth+1);
+		world_init(level_next, depth+1);
 	}
 
 	return w;
@@ -1059,7 +1059,7 @@ world_render :: (using world : *World, nests : float, window_clip : Box, pos_in_
 		}
 	}
 
-	array_reset_safe(*sorted_actors);
+	array_reset(*sorted_actors);
 }
 
 subworld_render := (a : *Actor, nests : float, window_clip : Box, pos_in_window : Vector2) {
@@ -1312,7 +1312,12 @@ level_reset :: (level : *Level) {
 		spawner_reset(it);
 	}
 
-	array_reset_safe(*level.spawners);
+	//@CLEAN
+	if level.spawners.data != null {
+		array_reset(*level.spawners);
+	}
+
+	//@CLEAN array_reset_safe(*level.spawners);
 	tilegrid_reset(*level.tilegrid);
 }
 

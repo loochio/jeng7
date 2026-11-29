@@ -25,15 +25,19 @@ Boot into level editor:
 # Game/Engine Features
 - plugin support
 - level editor
+  - save/load asset serializer
 - asset manager
+  - textures
   - sprites
   - sfx / music
-- level serializer
 - command line terminal
-  - game features
-- nested rendering
-- nested worlds
-- world as a pickup
+- rendering
+  - nested rendering
+  - color pallet swapping
+- gameplay
+  - nested worlds
+  - world as a pickup
+  - 15 puzzle levels to explore
 
 
 ## How to Play
