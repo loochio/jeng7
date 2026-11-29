@@ -6,8 +6,8 @@ PLUGIN_LVL_EDITOR :: EnginePlugin.{
 	name = "editor",
 	proc_init 	= editor_init,
 	proc_deinit = editor_deinit,
-	proc_begin 	= editor_begin,
-	proc_end 	= editor_end,
+	//proc_begin 	= editor_begin, @CLEAN
+	//proc_end 	= editor_end,
 	proc_tick 	= editor_tick,
 	proc_render = editor_render,
 };

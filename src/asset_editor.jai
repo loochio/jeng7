@@ -5,8 +5,8 @@ PLUGIN_ASSETS :: EnginePlugin.{
 	name = "assets",
 	proc_init 	= asset_editor_init,
 	proc_deinit = asset_editor_deinit,
-	proc_begin 	= asset_editor_begin,
-	proc_end 	= asset_editor_end,
+	//proc_begin 	= asset_editor_begin, @CLEAN
+	//proc_end 	= asset_editor_end,
 	proc_tick 	= asset_editor_tick,
 	proc_render = asset_editor_render,
 };

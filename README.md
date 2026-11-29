@@ -26,11 +26,11 @@ Boot into level editor:
 - plugin support
 - level editor
 - asset manager
--- sprites
--- sfx / music
+  - sprites
+  - sfx / music
 - level serializer
 - command line terminal
--- game features
+  - game features
 - nested rendering
 - nested worlds
 - world as a pickup

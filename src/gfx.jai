@@ -2,6 +2,9 @@
 // Shaders n' shit
 
 
+// Texture asset GUID that we pull our colors from.
+GUID_TEXTURE_PALLET :: "T_pallet_0";
+
 ShaderSolid :: enum u32 {
 	Color;
 	ColorNoBlend;
@@ -86,7 +89,6 @@ set_shader :: (texture : *Texture, shader := ShaderTexture.Default) {
 			set_shader_for_images(texture);
 
 		case .PalletTint;
-			//CheckInit();
 			immediate_flush();
 			if context.simp.current_shader != *shader_pallet_tint {
 				immediate_set_shader(*shader_pallet_tint);
@@ -114,7 +116,8 @@ set_shader :: (texture : *Texture, shader := ShaderTexture.Default) {
 		        return;
 		    }
 
-		    pallet := get_texture("T_pallet_0");
+		    //@TODO hard coded GUID
+		    pallet := get_texture(GUID_TEXTURE_PALLET);
 		    glActiveTexture(GL_TEXTURE0 + 1);
 		    glBindTexture(GL_TEXTURE_2D, pallet.texture.gl_handle);
 		    glUniform1i(tx_loc_pallet, 1);
@@ -122,20 +125,15 @@ set_shader :: (texture : *Texture, shader := ShaderTexture.Default) {
 		    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
 			glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
 	}
-	//glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
-	//glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
 }
 
 set_uniform :: (shader: *Shader, name: *u8, value : float) {
     loc := glGetUniformLocation(shader.gl_handle, name);
-    //if loc < 0   log_error("Unknown uniform: '%'\n", to_string(name));
     if loc >= 0  glUniform1f(loc, value);
 }
 
 set_attribute :: (shader: *Shader, name: *u8, value : Vector4) {
     loc := glGetAttribLocation(shader.gl_handle, name);
-    //loc := glGetUniformLocation(shader.gl_handle, name);
-    //if loc < 0   log_error("Unknown attirbute: '%'\n", to_string(name));
     if loc >= 0  glUniform4f(loc, value.x, value.y, value.z, value.w);
 }
 

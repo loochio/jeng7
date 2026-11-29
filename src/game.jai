@@ -53,8 +53,8 @@ PLUGIN_GAME :: EnginePlugin.{
 	name = "game",
 	proc_init 	= game_init,
 	proc_deinit = game_deinit,
-	proc_begin 	= game_begin,
-	proc_end 	= game_end,
+	//proc_begin 	= game_begin, @CLEAN
+	//proc_end 	= game_end,
 	proc_tick 	= game_tick,
 	proc_render = game_render,
 };

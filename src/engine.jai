@@ -1,6 +1,7 @@
 // engine.jai - Portable chunk between projects
-// v0.6 / 13 Sept 2025
-// v0.6.1 / 29 Nov 2026 - backporting engine iterations + cleanups
+// 
+// v0.6.1 | 29 Nov 2026 - backporting engine iterations + cleanups
+// v0.6 | 13 Sept 2025
 
 #import "Basic";
 #import "System";
@@ -47,8 +48,8 @@ EnginePlugin :: struct {
 	name : string;
 	proc_init 	: EngineProc;
 	proc_deinit : EngineProc;
-	proc_begin 	: EngineProc;
-	proc_end 	: EngineProc;
+	//proc_begin 	: EngineProc; @CLEAN
+	//proc_end 	: EngineProc;
 	proc_tick 	: EngineProc_Tick;
 	proc_render : EngineProc_Tick;
 }
