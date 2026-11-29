@@ -506,7 +506,7 @@ WORLD_NESTED_TIME :: 0.15;
 WORLD_TIME_PER_CYCLE :: 10.; // for the revolving outline marker
 WORLD_TRANSITION_TIME :: 0.25; 
 WORLD_TICK_NEST_MAX :: 10.;
-WORLD_RENDER_NEST_MAX :: 4.; // max num of nested subworlds to render
+WORLD_RENDER_NEST_MAX :: 1.; // max num of nested subworlds to render
 
 world_init :: (level_name : string, depth := 0.) -> *World {
 	w : *World;
@@ -923,7 +923,6 @@ world_render :: (using world : *World, nests : float, window_clip : Box, pos_in_
 		draw_square(pos, size, color);
 	}
 
-
 	// nest scaling, accounting for tranisitons
 	enter := world.transition_enter;
 	n := ifx enter then nests - world.transition_progress else nests + world.transition_progress;
@@ -1090,7 +1089,7 @@ subworld_render := (a : *Actor, nests : float, window_clip : Box, pos_in_window 
 		origin.x -= window_width/2.;
 		origin.y -= window_height/2.;
 
-		if nests <= WORLD_RENDER_NEST_MAX {
+		if nests < WORLD_RENDER_NEST_MAX {
 			world_render(a.child_world, nests+1, intersection, origin);
 		}
 		else {

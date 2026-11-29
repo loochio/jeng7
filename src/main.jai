@@ -29,7 +29,6 @@ engine_cfg := EngineConfig.{
 };
 
 main :: () {
-	log("main - detected default plugin [%]\n", default_plugin); // defined in build.jai
 	engine_cfg.startup_plugin = default_plugin;
 
 	array_add(*engine_cfg.plugins, game_plugin);

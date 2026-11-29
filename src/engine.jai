@@ -76,13 +76,6 @@ hud_font_factor := 0.025;
 hud_font_pixel_height := 0;
 
 hud_current_theme: s32 = xx Default_Themes.Blood_Vampire;
-//hud_current_theme: s32 = xx Default_Themes.Default;
-//hud_current_theme: s32 = xx Default_Themes.Grayscale;
-//hud_current_theme: s32 = xx Default_Themes.Bentonite;
-//hud_current_theme: s32 = xx Default_Themes.Nimbus;
-//hud_current_theme: s32 = xx Default_Themes.Freddie_Freeloader;
-//hud_current_theme: s32 = xx Default_Themes.HIGH_CONTRAST;
-
 hud_theme: Overall_Theme;
 
 // Input
