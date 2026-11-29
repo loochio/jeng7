@@ -45,4 +45,3 @@ ENGINE_CFG :: EngineConfig.{
 main :: () {
 	engine_init(ENGINE_CFG);
 }
-

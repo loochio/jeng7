@@ -2,8 +2,35 @@
 // Shaders n' shit
 
 
+
 // Texture asset GUID that we pull our colors from.
-GUID_TEXTURE_PALLET :: "T_pallet_0";
+
+//@CLEAN
+//GUID_TEXTURE_PALLET :: "T_pallet_0";
+//GUID_TEXTURE_PALLET :: "T_pallet_lost";
+//GUID_TEXTURE_PALLET :: "T_pallet_lost2";
+//GUID_TEXTURE_PALLET :: "T_pallet_pico9";
+//GUID_TEXTURE_PALLET :: "T_pallet_pink";
+
+GUID_PALLETS :: string.[
+	"T_pallet_0",
+	"T_pallet_lost",
+	"T_pallet_lost2",
+	"T_pallet_pico9",
+	"T_pallet_pink"
+];
+gfx_pallet_index := 0;
+
+gfx_get_pallet_guid :: () -> string {
+	return GUID_PALLETS[gfx_pallet_index];
+}
+
+gfx_cycle_pallet :: () {
+	gfx_pallet_index = gfx_pallet_index+1;
+	if(gfx_pallet_index >= GUID_PALLETS.count) {
+		gfx_pallet_index = 0;
+	}
+}
 
 ShaderSolid :: enum u32 {
 	Color;
@@ -26,18 +53,6 @@ shader_pallet_tint := Shader.{
 	alpha_blend = true,
 };
 
-
-draw_gfx_test :: () {
-	//@CLEAN
-	//tx := get_texture("T_m_block");
-	//x := window_center.x * .25;
-	//y := window_center.y;
-	//draw_texture(*tx.texture, .{x,y*.25}, .{3,3}, shader=.PalletTint);
-	//draw_texture(*tx.texture, .{x,y}, .{10, 10},  shader=.PalletTint);
-//
-	//tx_pallet := get_texture("T_pallet_0");
-	//draw_texture(*tx_pallet.texture, .{x,y*.5}, .{30,30});
-}
 
 shader_init :: () {
 	log("Reloading shaders.");
@@ -117,7 +132,8 @@ set_shader :: (texture : *Texture, shader := ShaderTexture.Default) {
 		    }
 
 		    //@TODO hard coded GUID
-		    pallet := get_texture(GUID_TEXTURE_PALLET);
+		    pallet_guid := gfx_get_pallet_guid();
+		    pallet := get_texture(pallet_guid);
 		    glActiveTexture(GL_TEXTURE0 + 1);
 		    glBindTexture(GL_TEXTURE_2D, pallet.texture.gl_handle);
 		    glUniform1i(tx_loc_pallet, 1);
@@ -251,8 +267,8 @@ draw_sprite :: (sprite : *Sprite, window_pos : Vector2, scale := Vector2.{1,1}, 
     uv3x := Vector2.{subX / texW, (subY+subH) / texH};
 
     ws := ifx use_window_scale then get_window_aspect_scale() else 1.;
-    h := Vector2.{frame.coords.w * .5 * ws * scale.x * forced_window_scale_x, 0};
-    v := Vector2.{0, frame.coords.h * .5 * ws * scale.y * forced_window_scale_y};
+    h := Vector2.{frame.coords.w * .5 * ws * scale.x * g_app.forced_window_scale_x, 0};
+    v := Vector2.{0, frame.coords.h * .5 * ws * scale.y * g_app.forced_window_scale_y};
 
     if sprite.default_flip_x	h *= -1;
     if sprite.flip_x			h *= -1;

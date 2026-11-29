@@ -53,8 +53,6 @@ PLUGIN_GAME :: EnginePlugin.{
 	name = "game",
 	proc_init 	= game_init,
 	proc_deinit = game_deinit,
-	//proc_begin 	= game_begin, @CLEAN
-	//proc_end 	= game_end,
 	proc_tick 	= game_tick,
 	proc_render = game_render,
 };
@@ -400,15 +398,15 @@ game_render :: (dt : float) {
 			seconds *= 1/get_nest_time(a.depth);
 			{
 				text := tprint("% (s)", formatFloat(seconds, trailing_width=1));
-				width := prepare_text(hud_font, text);
+				width := prepare_text(g_app.font, text);
 				pos.y -= 56.;
-		    	draw_prepared_text(hud_font, xx(pos.x-width/2.), xx pos.y, G_WHITE);
+		    	draw_prepared_text(g_app.font, xx(pos.x-width/2.), xx pos.y, G_WHITE);
 			}
 			{
 				text := tprint("depth=%",cast(s64)a.depth);
-				width := prepare_text(hud_font, text);
-				pos.y -= hud_font.character_height;
-		    	draw_prepared_text(hud_font, xx(pos.x-width/2.), xx pos.y, G_WHITE);
+				width := prepare_text(g_app.font, text);
+				pos.y -= g_app.font.character_height;
+		    	draw_prepared_text(g_app.font, xx(pos.x-width/2.), xx pos.y, G_WHITE);
 			}
 		}
 	}	
@@ -418,9 +416,9 @@ game_render :: (dt : float) {
 
 	draw_text :: (line : s64, format_string: string, args: .. Any) {
 		text := tprint(format_string, ..args);
-		text_width := prepare_text(hud_font, text);
-	    text_y := g_app.height - hud_font.character_height * line;
-	    draw_prepared_text(hud_font, 0, text_y, G_WHITE);
+		text_width := prepare_text(g_app.font, text);
+	    text_y := g_app.height - g_app.font.character_height * line;
+	    draw_prepared_text(g_app.font, 0, text_y, G_WHITE);
 	}
 	draw_text(1, "[E] Pickup");
 	draw_text(2, "[Q] Interact");
@@ -432,10 +430,10 @@ game_render :: (dt : float) {
 
 	if game_paused {
 		text := "PAUSED";
-		text_width := prepare_text(hud_font, text);
+		text_width := prepare_text(g_app.font, text);
 		text_x := (g_app.width - text_width) / 2;
 	    text_y := g_app.height * 0.95;
-	    draw_prepared_text(hud_font, text_x, xx text_y, G_BLACK);
+	    draw_prepared_text(g_app.font, text_x, xx text_y, G_BLACK);
 	}
 
 	if active_sign.enabled sign_render(dt);
@@ -454,9 +452,6 @@ game_render :: (dt : float) {
 			}
 		}
 	}
-
-	//@CLEAN temp
-	draw_gfx_test();
 }
 
 // ~~~ Worlds ~~~
@@ -611,8 +606,8 @@ vec_world_to_window :: (world_pos : Vector2, world : *World, nests := 0.) -> Vec
 	result := world_pos - world.camera.position;
 	scale := get_window_aspect_scale();
 	scale *= get_nest_scale(nests);
-	result.x *= scale * forced_window_scale_x;
-	result.y *= scale * forced_window_scale_y;
+	result.x *= scale * g_app.forced_window_scale_x;
+	result.y *= scale * g_app.forced_window_scale_y;
 	result.x += g_app.width/2.;
 	result.y += g_app.height/2.;
 	return result;
@@ -950,7 +945,7 @@ world_render :: (using world : *World, nests : float, window_clip : Box, pos_in_
 
 	for a : actors {
 		//@TODO currently disabled
-		if ENABLE_FRUSTRUM_CULLING
+		if g_app.ENABLE_FRUSTRUM_CULLING
 		{
 			//skip entities not in view
 			//@TODO prob not precise with all of sprite's variables
@@ -1048,10 +1043,10 @@ world_render :: (using world : *World, nests : float, window_clip : Box, pos_in_
 			pos.y += g_app.height/2.;
 			pos += pos_in_window; // recursively add our pos
 
-			w := prepare_text(hud_font, "[Q]");
+			w := prepare_text(g_app.font, "[Q]");
 			offset := scalar_to_window(20.);
 			posi := Vector2.{pos.x-w/2., pos.y+offset};
-			draw_prepared_text(hud_font, xx posi.x, xx posi.y, G_BLACK);
+			draw_prepared_text(g_app.font, xx posi.x, xx posi.y, G_BLACK);
 		}
 	}
 
@@ -2136,7 +2131,7 @@ sign_render :: (dt : float) {
 
 	// draw UI
 	r := Rect.{pos.x-size2/2., pos.y-size2/2., size2, size2};
-	theme : = hud_theme.label_theme;
+	theme : = g_app.theme.label_theme;
 	theme.alignment = .Center;
 	{
 		msgs := split(active_sign.message, "|"); //@FIXME leak?

@@ -48,15 +48,12 @@ EnginePlugin :: struct {
 	name : string;
 	proc_init 	: EngineProc;
 	proc_deinit : EngineProc;
-	//proc_begin 	: EngineProc; @CLEAN
-	//proc_end 	: EngineProc;
 	proc_tick 	: EngineProc_Tick;
 	proc_render : EngineProc_Tick;
 }
 
-g_active_plugin : *EnginePlugin;
-
 EngineApp :: struct {
+	// window
 	type : Window_Type;
 	width := 0;
 	height := 0;
@@ -65,46 +62,51 @@ EngineApp :: struct {
 	aspect := 1.0;
 	quit := false;
 	
+	// Input
+	mouse_pos_window : Vector2;
+	input_mod_ctrl := false;
+	input_mod_alt := false;
+	input_mod_shift := false;
+	ui_hit_this_frame := false;
+
+	// rendering
+	ENABLE_FRUSTRUM_CULLING :: false;
+	WINDOW_SCALE_DEFAULT :: 1.;
+	forced_window_scale_x := WINDOW_SCALE_DEFAULT;
+	forced_window_scale_y := WINDOW_SCALE_DEFAULT;
+
+	// time
 	TIME_DT_MAX 	: float : 0.15;
 	time_dt 		: float = 0.;
 	time_prev		: float = 0.;
 	fps 			: float = 0.;
+
+	// plugin
+	active_plugin : *EnginePlugin;
+
+	// ui
+	font : *Dynamic_Font;
+	font_factor := 0.025;
+	font_height := 0;
+	current_theme: s32 = xx Default_Themes.Blood_Vampire;
+	theme: Overall_Theme;
+
+	//@TODO build define this out?
+	debug_ui_enabled := true;
 }
 g_app := EngineApp.{};
 
-
-mute := false;
-music_stream : *Sound_Stream; //@TODO reimplment, disabled for now
+EngineSound :: struct {
+	mute := false;
+	music_stream : *Sound_Stream; //@TODO reimplment, disabled for now
+}
+g_sound := EngineSound.{};
 
 exe_path : string;
 root_path : string;
 asset_path : string;
 img_path : string;
 
-
-debug_ui_enabled := true; //@TODO probably clean this up
-
-ENABLE_FRUSTRUM_CULLING :: false;
-
-WINDOW_SCALE_DEFAULT :: 1.;
-forced_window_scale_x := WINDOW_SCALE_DEFAULT;
-forced_window_scale_y := WINDOW_SCALE_DEFAULT;
-
-// ui
-hud_font : *Dynamic_Font;
-hud_font_factor := 0.025;
-hud_font_pixel_height := 0;
-
-hud_current_theme: s32 = xx Default_Themes.Blood_Vampire;
-hud_theme: Overall_Theme;
-
-// Input
-mouse_pos_window : Vector2;
-input_mod_ctrl := false;
-input_mod_alt := false;
-input_mod_shift := false;
-ui_hit_this_frame := false;
-terminal_enabled := false;
 
 Camera :: struct {
 	position : Vector2;
@@ -194,29 +196,29 @@ engine_init :: (cfg : EngineConfig) {
     	g_app.fps = 1.0 / g_app.time_dt;
     	
     	// UI UPDATE - All UI rendering/polling needs to be handled after this point
-    	ui_hit_this_frame = false;
+    	g_app.ui_hit_this_frame = false;
 		ui_per_frame_update(g_app.type, xx g_app.width, xx g_app.height, time_now);
 
 	    // ~~~ Engine Input ~~~ 
-	    input_mod_ctrl = is_input_down(.CTRL);
-	    input_mod_alt = is_input_down(.ALT);
-	    input_mod_shift = is_input_down(.SHIFT);
+	    g_app.input_mod_ctrl = is_input_down(.CTRL);
+	    g_app.input_mod_alt = is_input_down(.ALT);
+	    g_app.input_mod_shift = is_input_down(.SHIFT);
 
 		if is_input_pressed(96 /*`*/)  	{ 
-			terminal_enabled = !terminal_enabled;
-			terminal_id += 1;
+			g_terminal.enabled = !g_terminal.enabled;
+			g_terminal.id += 1;
 		}
 
     	//@TODO feels hacky, we're only doing this to block kb input
-    	if !terminal_enabled {
-    		g_active_plugin.proc_tick(g_app.time_dt);
+    	if !g_terminal.enabled {
+    		g_app.active_plugin.proc_tick(g_app.time_dt);
     	}
 
 		// ~~~ rendering ~~~ 
 		{
 			c := g_config.bg_color;
 			clear_render_target(c.x, c.y, c.z, c.w);
-			g_active_plugin.proc_render(g_app.time_dt);
+			g_app.active_plugin.proc_render(g_app.time_dt);
 			debug_rendering();
 			swap_buffers(g_app.type);
 		}
@@ -231,15 +233,15 @@ engine_init :: (cfg : EngineConfig) {
 
 	log("Teardown ENGINE core\n");
 	sound_player_shutdown();
-	g_active_plugin.proc_deinit();
+	g_app.active_plugin.proc_deinit();
 	assets_reset();
 }
 
 set_plugin :: (plugin : string) {
-	prev := g_active_plugin;
+	prev := g_app.active_plugin;
 	for g_config.plugins {
 		if plugin == it.name {
-			g_active_plugin = *it;
+			g_app.active_plugin = *it;
 			break;
 		}
 	}
@@ -249,7 +251,7 @@ set_plugin :: (plugin : string) {
 		prev.proc_deinit();
 	}
 
-	g_active_plugin.proc_init();
+	g_app.active_plugin.proc_init();
 }
 
 is_input_pressed :: (key : Key_Code, consume_input := false) -> bool {
@@ -444,14 +446,14 @@ get_window_aspect_scale :: () -> float {
 }
 
 scalar_to_window :: (value : float) -> float {
-	return value * get_window_aspect_scale() * forced_window_scale_x;
+	return value * get_window_aspect_scale() * g_app.forced_window_scale_x;
 }
 
 vec_to_window :: (window_pos : Vector2) -> Vector2 {
 	result := window_pos;
 	scale := get_window_aspect_scale();
-	result.x *= scale * forced_window_scale_x;
-	result.y *= scale * forced_window_scale_y;
+	result.x *= scale * g_app.forced_window_scale_x;
+	result.y *= scale * g_app.forced_window_scale_y;
 	result.x += g_app.width/2.;
 	result.y += g_app.height/2.;
 	return result;
@@ -460,8 +462,8 @@ vec_to_window :: (window_pos : Vector2) -> Vector2 {
 update_mouse :: (){
 	x, y, success := get_mouse_pointer_position();
 	if success {
-		mouse_pos_window.x = cast(float)x;
-		mouse_pos_window.y = cast(float)(g_app.height - y); // invery mouse y to start at bottom
+		g_app.mouse_pos_window.x = cast(float)x;
+		g_app.mouse_pos_window.y = cast(float)(g_app.height - y); // invery mouse y to start at bottom
 	}
 }
 
@@ -1091,22 +1093,22 @@ play_sound :: (id : Sfx_ID, vol_min := 1., vol_max := 1., pitch_min := 1., pitch
 */
 
 play_music :: (data: *Sound_Data) {
-	assert(music_stream == null);
-	music_stream = Sound.make_stream(data, .MUSIC);
-	set_repeating(music_stream, true);
-    music_stream.user_volume_scale *= 0.15;
-    start_playing(music_stream);
+	assert(g_sound.music_stream == null);
+	g_sound.music_stream = Sound.make_stream(data, .MUSIC);
+	set_repeating(g_sound.music_stream, true);
+    g_sound.music_stream.user_volume_scale *= 0.15;
+    start_playing(g_sound.music_stream);
 }
 
 toggle_mute :: () {
-	if mute {
+	if g_sound.mute {
 		log("~~~ Sound UNMUTED ~~~\n");
-		mute = false;
+		g_sound.mute = false;
 		set_master_volume(1);
 	}
 	else {
 		log("~~~ Game MUTED ~~~\n");
-		mute = true;
+		g_sound.mute = true;
 		set_master_volume(0);
 	}
 }
@@ -1190,19 +1192,19 @@ engine_ui_init :: () {
 }
 
 engine_ui_set_theme :: () {
-	proc := default_theme_procs[hud_current_theme];
-    hud_theme = proc();
-    set_default_theme(hud_theme);
+	proc := default_theme_procs[g_app.current_theme];
+    g_app.theme = proc();
+    set_default_theme(g_app.theme);
 }
 
 engine_ui_resize :: () {
-	hud_font_pixel_height = cast(s64)(g_app.height * hud_font_factor);
-	hud_font = get_font_at_size(asset_path, g_config.font, hud_font_pixel_height);
-    assert(hud_font != null);
+	g_app.font_height = cast(s64)(g_app.height * g_app.font_factor);
+	g_app.font = get_font_at_size(asset_path, g_config.font, g_app.font_height);
+    assert(g_app.font != null);
 }
 
 update_ui_hit :: (r : *Rect) {
-	ui_hit_this_frame |= is_inside(mouse_pos_window.x, mouse_pos_window.y, r);
+	g_app.ui_hit_this_frame |= is_inside(g_app.mouse_pos_window.x, g_app.mouse_pos_window.y, r);
 }
 
 
@@ -1246,12 +1248,12 @@ ui_next :: (layout : *VerticalLayout) -> Rect {
 ui_label :: (layout : *VerticalLayout, fmt : string, args : .. Any) {
 	r := ui_next(layout);
 	txt := tprint(fmt, ..args);
-	label(r, txt, *hud_theme.label_theme);
+	label(r, txt, *g_app.theme.label_theme);
 }
 
 ui_label :: (r : Rect, fmt : string, args : .. Any) {
 	txt := tprint(fmt, args);
-	label(r, txt, *hud_theme.label_theme);
+	label(r, txt, *g_app.theme.label_theme);
 }
 
 GridLayout :: struct {
@@ -1295,49 +1297,54 @@ ui_col :: (layout : *GridLayout, col := 0) -> Rect {
 // Moving this out of the main loop for readability
 debug_rendering :: () {
 	#if DEVELOPER {
-		if debug_ui_enabled {
+		if g_app.debug_ui_enabled {
 			draw_text :: (line : s64, format_string: string, args: .. Any) {
 				text := tprint(format_string, ..args);
-				text_width := prepare_text(hud_font, text);
+				text_width := prepare_text(g_app.font, text);
 				text_x := g_app.width - text_width;
-			    text_y := g_app.height - hud_font.character_height * line;
-			    draw_prepared_text(hud_font, text_x, text_y, RED);
+			    text_y := g_app.height - g_app.font.character_height * line;
+			    draw_prepared_text(g_app.font, text_x, text_y, RED);
 			}
 			draw_text(1, "fps=%", formatFloat(g_app.fps, trailing_width=2));
 		}
 	}
 
-	if terminal_enabled {
+	if g_terminal.enabled {
 		k := g_app.height * .1;
 		w := cast(float)g_app.width;
-		r := get_rect(0, 0, w, hud_font.character_height*1.35);
-		text_theme := hud_theme.text_input_theme;
+		r := get_rect(0, 0, w, g_app.font.character_height*1.35);
+		text_theme := g_app.theme.text_input_theme;
 		text_theme.alignment = .Left;
-		text_theme.font = hud_font;
-		action, input := text_input(r, terminal_prompt, *text_theme, identifier=terminal_id, input_action=.ACTIVATE, auto_complete=terminal_auto_complete);
+		text_theme.font = g_app.font;
+		action, input := text_input(r, 
+			g_terminal.prompt, 
+			*text_theme, 
+			identifier=g_terminal.id, 
+			input_action=.ACTIVATE, 
+			auto_complete=g_terminal.auto_complete);
 
 		// process console cheats
 		if action & .ENTERED  {
-			terminal_id += 1;
-			terminal_prompt = "";
+			g_terminal.id += 1;
+			g_terminal.prompt = "";
 			found, cmd, args := split_from_left(input, " ");
 
 			//@TODO clean up the ugly duplicated code
 			//@OPTIMIZE faster lookup with a hash map
 			if found {
-				for terminal_cmds { 
+				for g_terminal.cmds { 
 					if cmd == it.text {
 						it.proc(args); 
-						terminal_enabled = false;
+						g_terminal.enabled = false;
 						break;
 					}
 				}
 			}
 			else {
-				for terminal_cmds { 
+				for g_terminal.cmds { 
 					if input == it.text {
 						 it.proc(); 
-						 terminal_enabled = false;
+						 g_terminal.enabled = false;
 						 break;
 					}
 				}
@@ -1676,32 +1683,37 @@ draw_tilemap :: (tilemap_id : s64, slice : u8, window_pos : Vector2, scale := Ve
 
 // ~~~~~ Termianl ~~~~~
 
-terminal_prompt : string;
-terminal_id : s64;
-terminal_auto_complete := Auto_Complete.{terminal_cmds_auto_complete, null};
-
 TerminalCommand :: struct {
 	text : string;
 	proc : TerminalCmdProc;
 }
 
-terminal_cmds : [..] TerminalCommand;
+EngineTerminal :: struct {
+	enabled := false;
+	cmds : [..] TerminalCommand;
+	prompt : string;
+	id : s64;
+	auto_complete := Auto_Complete.{terminal_cmds_auto_complete, null};
+}
+g_terminal : EngineTerminal;
 
 TerminalCmdProc :: #type (args: .. Any);
 
 register_cmd :: (text : string, proc : TerminalCmdProc) {
 	// skip duplicates, @TODO not sure if we should log anything?
-	for terminal_cmds { if it.text == text return; }
+	for g_terminal.cmds { if it.text == text return; }
 
 	cmd := TerminalCommand.{ text, proc };
-	array_add(*terminal_cmds, cmd);
+	array_add(*g_terminal.cmds, cmd);
+
+	//@TODO this cmds array likely needs a cleanup on engine shutdown.
 }
 
 terminal_cmds_auto_complete :: (input: string, data: *void) -> (results: [] string, longest_match_length: int) {
     results: [..] string;
     longest_match_length := 0;
     #if DEVELOPER {
-    	for terminal_cmds {
+    	for g_terminal.cmds {
 	        count := begins_with_count(it.text, input);
 	        if count == input.count {
 	            array_add(*results, it.text);
@@ -1730,13 +1742,13 @@ begins_with_count :: (str: string, prefix: string) -> int {
 register_commands :: () {
 	#if !DEVELOPER return;
 
-	register_cmd("toggle_ui", (args: .. Any) { debug_ui_enabled = !debug_ui_enabled; });
+	register_cmd("toggle_ui", (args: .. Any) { g_app.debug_ui_enabled = !g_app.debug_ui_enabled; });
 	register_cmd("toggle_mute", (args: .. Any) { toggle_mute(); });
 	register_cmd("fps", (args: .. Any) {  g_config.fps = ifx g_config.fps == -1 then 144 else -1; });
 
 	register_cmd("help", (args: .. Any) {
 		print("Registered Commands\n");
-		for terminal_cmds {
+		for g_terminal.cmds {
 			log("\t%\n", it.text);
 		}
 	});
@@ -1759,4 +1771,5 @@ register_commands :: () {
 	});
 
 	register_cmd("shader_init", (args: .. Any) { shader_init(); } );
+	register_cmd("cycle_pallet", (args: .. Any) { gfx_cycle_pallet(); } );
 }

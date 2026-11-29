@@ -6,8 +6,6 @@ PLUGIN_LVL_EDITOR :: EnginePlugin.{
 	name = "editor",
 	proc_init 	= editor_init,
 	proc_deinit = editor_deinit,
-	//proc_begin 	= editor_begin, @CLEAN
-	//proc_end 	= editor_end,
 	proc_tick 	= editor_tick,
 	proc_render = editor_render,
 };
@@ -115,7 +113,7 @@ editor_tick :: (dt : float) {
 	update_ui_hit(*subwindow_info_details.rect);
 
 	// cursor updates
-	mv := vec_window_to_editor(mouse_pos_window);
+	mv := vec_window_to_editor(g_app.mouse_pos_window);
 	cp := to_editor_grid(mv);
 	cursor_box.x = cp.x;
 	cursor_box.y = cp.y;
@@ -123,7 +121,7 @@ editor_tick :: (dt : float) {
 	// tool keybind/init mapping
 	//@HACK we're skipping these keybinds when ui_hit. It's just so we don't
 	// do tool keybinds when we're typing in text input fields. 
-	if !ui_hit_this_frame {
+	if !g_app.ui_hit_this_frame {
 		for t : tools {
 			if is_input_pressed(t.key){
 				set_tool(xx it_index);
@@ -135,7 +133,7 @@ editor_tick :: (dt : float) {
 
 	// camera panning, @TODO smooth this translation out
 	if is_input_released(.MOUSE_BUTTON_RIGHT) {
-		editor_camera.position = vec_window_to_editor(mouse_pos_window);
+		editor_camera.position = vec_window_to_editor(g_app.mouse_pos_window);
 	}
 
 	//@OPTIMIZE mouse wheel, grabbing the raw input event, not sure how else to get this mouse wheel
@@ -151,7 +149,7 @@ editor_tick :: (dt : float) {
 	if is_input_pressed(.ARROW_LEFT) 	editor_selection_move(.{-GRID_SIZE, 0});
 
 	// save
-	if is_input_pressed(83 /*s*/) && input_mod_ctrl { editor_save(); }
+	if is_input_pressed(83 /*s*/) && g_app.input_mod_ctrl { editor_save(); }
 
 	if is_input_pressed(.F5) {
 		set_plugin("game");
@@ -212,8 +210,8 @@ editor_render :: (dt : float) {
 	}
 
  	// cursor
-	if !ui_hit_this_frame {
-		color := ifx input_mod_ctrl then RED else ifx input_mod_shift then ORANGE else YELLOW;
+	if !g_app.ui_hit_this_frame {
+		color := ifx g_app.input_mod_ctrl then RED else ifx g_app.input_mod_shift then ORANGE else YELLOW;
 		cp := vec_editor_to_window(Vector2.{cursor_box.x, cursor_box.y});
 		draw_box(.{cp.x, cp.y, grid_cell_size, grid_cell_size}, color, line);
 	}
@@ -221,7 +219,7 @@ editor_render :: (dt : float) {
 	if tool.proc_render tool.proc_render(tool, dt);
 
 	//~~~~ UI v2 ~~~~~
-	win_theme := hud_theme.subwindow_theme;
+	win_theme := g_app.theme.subwindow_theme;
     if subwindow_info_level.open  subwindow_state := add_subwindow(*subwindow_info_level, *win_theme);
     if subwindow_info_tools.open  subwindow_state := add_subwindow(*subwindow_info_tools, *win_theme);
     if subwindow_info_details.open  subwindow_state := add_subwindow(*subwindow_info_details, *win_theme);
@@ -234,41 +232,41 @@ level_input_id := 0;
 draw_subwindow_level :: (state: *Subwindow_State, r: Rect, data: *void) {
 	line := 1;
 	p := 4.;
-	lh := cast(float)hud_font_pixel_height+p;
+	lh := cast(float)g_app.font_height+p;
 	{// level name 
 		r0 := Rect.{r.x, r.y+r.h-lh, r.w/2., lh};
 		level_name := tprint("Name: % %", editor_level.name, ifx dirty then "[*]" else "");
-    	label(r0, level_name, *hud_theme.label_theme);
+    	label(r0, level_name, *g_app.theme.label_theme);
 	}
 	bw := r.w*.25;
 	{ // save 
 		r0 := Rect.{r.x+r.w/2., r.y+r.h-(lh*line), bw, lh};
-		if button(r0, "Save", *hud_theme.button_theme) { editor_save(); }
+		if button(r0, "Save", *g_app.theme.button_theme) { editor_save(); }
 	}
 	if dirty { // clear/ reload 
 		r0 := Rect.{r.x+r.w/2.+bw, r.y+r.h-(lh*line), bw, lh};
-		if button(r0, "Clear", *hud_theme.button_theme) { editor_reload(); }
+		if button(r0, "Clear", *g_app.theme.button_theme) { editor_reload(); }
 	}
 
     line += 1;
 	{ // load 
 		r0 := Rect.{r.x, r.y+r.h-(lh*line)-p, bw, lh};
-		if button(r0, "Load", *hud_theme.button_theme) { 
+		if button(r0, "Load", *g_app.theme.button_theme) { 
 			editor_load(level_to_load);
 			level_to_load = "";
 			level_input_id += 1;
 		}
 
 		r1 := Rect.{r0.x+r0.w, r0.y, bw, r0.h};
-		if button(r1, "New", *hud_theme.button_theme) { 
+		if button(r1, "New", *g_app.theme.button_theme) { 
 			editor_new_level(level_to_load); 
 			level_to_load = "";
 			level_input_id += 1;
 		}
 
-		text_theme := hud_theme.text_input_theme;
+		text_theme := g_app.theme.text_input_theme;
 		text_theme.alignment = .Left;
-		text_theme.font = hud_font;
+		text_theme.font = g_app.font;
 
 		r2 := Rect.{r1.x+r1.w, r1.y, bw*2, r1.h};
 		action, text, state := text_input(r2, level_to_load, *text_theme, identifier=level_input_id);
@@ -399,7 +397,7 @@ editor_spawner_move :: (spawner : *ActorSpawner, pos : Vector2) {
 }
 
 editor_selection_move :: (dv : Vector2) {
-	if ui_hit_this_frame return;
+	if g_app.ui_hit_this_frame return;
 
 	for selected_spawner_idxs {
 		spawner := get_selection(it_index);
@@ -413,10 +411,10 @@ editor_selection_move :: (dv : Vector2) {
 draw_subwindow_tools :: (state: *Subwindow_State, r: Rect, data: *void) {
 	// active tool info
 	p := 4.;
-	lh := cast(float)hud_font_pixel_height+p;
+	lh := cast(float)g_app.font_height+p;
 	r0 := Rect.{r.x, r.y+r.h-lh, r.w, lh};
     {
- 	   	dropdown(r0, tool_options, *tool_dropdown_index, *hud_theme.dropdown_theme);
+ 	   	dropdown(r0, tool_options, *tool_dropdown_index, *g_app.theme.dropdown_theme);
  		set_tool(tool_dropdown_index);
     }
 
@@ -496,13 +494,13 @@ tool_actor_init :: (tool : *EditorTool) {
 }
 
 tool_actor_tick :: (t : *EditorTool, dt : float) {
-	if ui_hit_this_frame return;
+	if g_app.ui_hit_this_frame return;
 
 	atool := cast(*EditorTool_Actor) t;
 
 	if is_input_down(.MOUSE_BUTTON_LEFT) {
 		// delete
-		if input_mod_ctrl {
+		if g_app.input_mod_ctrl {
 			editor_spawner_delete(cursor_box);
 			return;
 		}
@@ -530,10 +528,10 @@ tool_actor_render_subwindow :: (t : *EditorTool, state: *Subwindow_State, r: Rec
 
 	// actor type label
 	p := 4.;
-	lh := cast(float)hud_font_pixel_height+p;
+	lh := cast(float)g_app.font_height+p;
 	rlabel := Rect.{r.x, r.y+r.h-lh, r.w, lh};
 	actor := tprint("Actor Type: %", atool.actor_type);
-	theme : = hud_theme.label_theme;
+	theme : = g_app.theme.label_theme;
 	theme.alignment = .Left;
     label(rlabel, actor, *theme);
 
@@ -579,7 +577,7 @@ tool_actor_render_subwindow :: (t : *EditorTool, state: *Subwindow_State, r: Rec
     	rbtn.x = root.x + col;
     	row := (index / COLUMNS) * AB;
     	rbtn.y = root.y - row - rbtn.h;
-    	if button(rbtn, "", *hud_theme.button_theme, texture=*tex.texture, identifier=it) {
+    	if button(rbtn, "", *g_app.theme.button_theme, texture=*tex.texture, identifier=it) {
     		atool.actor_type = type;
 	    }
 	    index +=1;
@@ -588,11 +586,11 @@ tool_actor_render_subwindow :: (t : *EditorTool, state: *Subwindow_State, r: Rec
 
 tool_actor_render_details :: (t : *EditorTool, state: *Subwindow_State, r: Rect, data: *void)  {
 	root := r;
-	th := hud_theme.label_theme;
+	th := g_app.theme.label_theme;
 	th.alignment = .Left;
 	line := 1;
 	p := 4.;
-	lh := cast(float)hud_font_pixel_height+p;
+	lh := cast(float)g_app.font_height+p;
 	count := selected_spawner_idxs.count;
 
 	{ // selection count
@@ -622,7 +620,7 @@ tool_actor_render_details :: (t : *EditorTool, state: *Subwindow_State, r: Rect,
 
     	r0 = Rect.{root.x+root.w*.25, root.y+root.h-lh, root.w*.75, lh};
     	preview := tprint(spawner.data);
-    	action, data_text, state := text_input(r0, preview, *hud_theme.text_input_theme);
+    	action, data_text, state := text_input(r0, preview, *g_app.theme.text_input_theme);
     	if action & .ENTERED  {
     		reset(state);
     		string_reset(*spawner.data);
@@ -669,11 +667,11 @@ clear_selection :: () {
 }
 
 tool_selection_tick :: (t : *EditorTool, dt : float) {
-	if ui_hit_this_frame return;
+	if g_app.ui_hit_this_frame return;
 
 	// begin selection
 	if is_input_pressed(.MOUSE_BUTTON_LEFT) {
-		if !input_mod_shift && !input_mod_ctrl{
+		if !g_app.input_mod_shift && !g_app.input_mod_ctrl{
 			clear_selection();
 		}
 		selection_box = cursor_box;
@@ -693,7 +691,7 @@ tool_selection_tick :: (t : *EditorTool, dt : float) {
 	if is_input_released(.MOUSE_BUTTON_LEFT) {
 		for editor_level.spawners {
 			if is_in_box(it.position, selection_box) {
-				if input_mod_ctrl { // delete
+				if g_app.input_mod_ctrl { // delete
 					array_unordered_remove_by_value(*selected_spawner_idxs, it_index);
 				}
 				else { // add
@@ -742,8 +740,8 @@ tool_selection_render :: (t : *EditorTool, dt : float) {
 
 tool_selection_render_subwindow :: (t : *EditorTool, state: *Subwindow_State, r: Rect, data: *void) {
 	p := 4.;
-	lh := cast(float)hud_font_pixel_height+p;
-	theme : = hud_theme.label_theme;
+	lh := cast(float)g_app.font_height+p;
+	theme : = g_app.theme.label_theme;
 	theme.alignment = .Left;
 	{
 		r0 := Rect.{r.x, r.y+r.h-lh, r.w, lh};
@@ -794,7 +792,7 @@ tool_tilemap_init :: (t : *EditorTool) {
 }
 
 tool_tilemap_tick :: (t : *EditorTool, dt : float) {
-	if ui_hit_this_frame return;
+	if g_app.ui_hit_this_frame return;
 
 	tmtool := cast(*EditorTool_Tilemap) t;
 	assert(tmtool != null);
@@ -805,7 +803,7 @@ tool_tilemap_tick :: (t : *EditorTool, dt : float) {
 	if is_input_down(.MOUSE_BUTTON_LEFT) {
 		layer := tmtool.selected_layer;
 		// delete
-		if input_mod_ctrl {
+		if g_app.input_mod_ctrl {
 			pos := Vector2.{cursor_box.x, cursor_box.y};
 			if is_pos_in_tilegrid(tg, pos) {
 				x,y := get_tilegrid_coords_from_pos(tg, pos);
@@ -829,7 +827,7 @@ tool_tilemap_render :: (t : *EditorTool, dt : float) {}
 
 tool_tilemap_render_subwindow :: (t : *EditorTool, state: *Subwindow_State, r: Rect, data: *void) {
 	tmtool := cast(*EditorTool_Tilemap)t;
-	lh := cast(float)hud_font_pixel_height+4.;
+	lh := cast(float)g_app.font_height+4.;
 	layout := VerticalLayout.{ root=.{r.x, r.y, r.w, lh} };
 
 	// position inputs
@@ -919,7 +917,7 @@ tool_tilemap_render_subwindow :: (t : *EditorTool, state: *Subwindow_State, r: R
 
 tool_tilemap_render_details :: (t : *EditorTool, state: *Subwindow_State, r: Rect, data: *void) {
 	tmtool := cast(*EditorTool_Tilemap)t;
-	lh := cast(float)hud_font_pixel_height+4.;
+	lh := cast(float)g_app.font_height+4.;
 	layout := VerticalLayout.{ root=.{r.x, r.y, r.w, lh} };
 	selection := tmtool.selected_layer;
 

@@ -5,8 +5,6 @@ PLUGIN_ASSETS :: EnginePlugin.{
 	name = "assets",
 	proc_init 	= asset_editor_init,
 	proc_deinit = asset_editor_deinit,
-	//proc_begin 	= asset_editor_begin, @CLEAN
-	//proc_end 	= asset_editor_end,
 	proc_tick 	= asset_editor_tick,
 	proc_render = asset_editor_render,
 };
@@ -116,12 +114,12 @@ asset_editor_tick :: (dt : float) {
 	}
 
 	// save
-	if is_input_pressed(83 /*s*/) && input_mod_ctrl { asset_editor_save(); }
+	if is_input_pressed(83 /*s*/) && g_app.input_mod_ctrl { asset_editor_save(); }
 };
 
 asset_editor_render :: (dt : float) {
 	// subwindow rendering
-	win_theme := hud_theme.subwindow_theme;
+	win_theme := g_app.theme.subwindow_theme;
     if subwindow_info_mode.open 		{ add_subwindow(*subwindow_info_mode, *win_theme); }
     if subwindow_info_file_cmds.open 	{ add_subwindow(*subwindow_info_file_cmds, *win_theme); }
     if subwindow_info_view.open 		{ add_subwindow(*subwindow_info_view, *win_theme); }
@@ -130,7 +128,7 @@ asset_editor_render :: (dt : float) {
 
 
 render_subwindow_mode :: (state: *Subwindow_State, r: Rect, data: *void) {
-	layout := VerticalLayout.{ root=.{r.x, r.y, r.w, (cast(float)hud_font_pixel_height+4.)} };
+	layout := VerticalLayout.{ root=.{r.x, r.y, r.w, (cast(float)g_app.font_height+4.)} };
 	if button(ui_next(*layout), "New Texture") 	{ asset_editor_new(.Texture); }
 	if button(ui_next(*layout), "New Sprite") 	{ asset_editor_new(.Sprite); }
 	if button(ui_next(*layout), "New Sound") 	{ asset_editor_new(.Sound); }
@@ -147,14 +145,14 @@ file_filter_index : s32 = 0;
 
 render_subwindow_file_cmds :: (state: *Subwindow_State, r: Rect, data: *void) {
 	p := 4.;
-	lh := cast(float)hud_font_pixel_height+p;
-	theme := *hud_theme.button_theme;
+	lh := cast(float)g_app.font_height+p;
+	theme := *g_app.theme.button_theme;
 	theme.alignment = .Left;
 
 	// category filters
 	rcat := Rect.{r.x, r.y+r.h-lh, r.w, lh};
 	filters := enum_names(AssetFilterType);
-	dropdown(rcat, filters, *file_filter_index, *hud_theme.dropdown_theme);
+	dropdown(rcat, filters, *file_filter_index, *g_app.theme.dropdown_theme);
 
 	// ~~~ Asset File Selection ~~~
 
@@ -209,9 +207,9 @@ render_subwindow_view :: (state: *Subwindow_State, r: Rect, data: *void) {
 render_subwindow_view_texture :: (state: *Subwindow_State, r: Rect, data: *void) {
 	if texture_asset == null return;
 
-	lh := cast(float)hud_font_pixel_height+4.;
-	hud_theme.label_theme.alignment = .Left;
-	text_theme := hud_theme.text_input_theme;
+	lh := cast(float)g_app.font_height+4.;
+	g_app.theme.label_theme.alignment = .Left;
+	text_theme := g_app.theme.text_input_theme;
 	text_theme.alignment = .Left;
 
 	// details
@@ -263,8 +261,8 @@ render_subwindow_view_texture :: (state: *Subwindow_State, r: Rect, data: *void)
 	ui_label(ui_col(*layout, 1), dim_txt);
 	ui_line(*layout);
 
-	slider(ui_next(*layout), *sprite_scale, 1.0, 30.0, 1.0, *hud_theme.slider_theme, "scale: ", "");
-	slider(ui_next(*layout), *texture_brightness, 1.0, 10.0, 0.1, *hud_theme.slider_theme, "brightness: ", "");
+	slider(ui_next(*layout), *sprite_scale, 1.0, 30.0, 1.0, *g_app.theme.slider_theme, "scale: ", "");
+	slider(ui_next(*layout), *texture_brightness, 1.0, 10.0, 0.1, *g_app.theme.slider_theme, "brightness: ", "");
 
 	// draw selected texture on the right
 	rview := Rect.{r.x+rd.w, r.y, r.w-rd.w, r.h};
@@ -279,12 +277,12 @@ render_subwindow_view_sprite :: (state: *Subwindow_State, r: Rect, data: *void) 
 
 	// ~~~~~ Left PANEL ~~~~~~
 	// details
-	txt_th := hud_theme.text_input_theme;
+	txt_th := g_app.theme.text_input_theme;
 	txt_th.alignment = .Left;
-	hud_theme.label_theme.alignment = .Left;
+	g_app.theme.label_theme.alignment = .Left;
 
 	rd := Rect.{r.x, r.y, r.w*0.4, r.h};
-	lh := cast(float)hud_font_pixel_height+4;
+	lh := cast(float)g_app.font_height+4;
 	margin := 8.;
 	draw_rect(rd, G_BLACK);
 
@@ -388,7 +386,7 @@ render_subwindow_view_sprite :: (state: *Subwindow_State, r: Rect, data: *void) 
 
 	ui_label(ui_col(*layout, 0), "Shader:");
 	shaders := enum_names(ShaderTexture);
-	dropdown(ui_col(*layout, 1), shaders, *sprite_shader_index, *hud_theme.dropdown_theme);
+	dropdown(ui_col(*layout, 1), shaders, *sprite_shader_index, *g_app.theme.dropdown_theme);
 	sprite_asset.shader_type = cast(ShaderTexture)sprite_shader_index;
 	ui_line(*layout);
 
@@ -433,7 +431,7 @@ render_subwindow_view_sprite :: (state: *Subwindow_State, r: Rect, data: *void) 
 		if button(ui_next(*layout), "Play") { sprite_play(sprite_asset); }
 		if button(ui_next(*layout), "Step") { sprite_step(sprite_asset); }
 
-    	slider(ui_next(*layout), *sprite_scale, 1.0, 10.0, 1.0, *hud_theme.slider_theme, "scale: ", "");
+    	slider(ui_next(*layout), *sprite_scale, 1.0, 10.0, 1.0, *g_app.theme.slider_theme, "scale: ", "");
 	}
 
 	rstats := Rect.{rbtns.x+rbtns.w, rbtns.y, rbtns.w*2, rbtns.h};
@@ -459,14 +457,14 @@ render_subwindow_view_sound :: (state: *Subwindow_State, r: Rect, data: *void) {
 	if sound_asset == null return;
 
 	p := 4.;
-	lh := cast(float)hud_font_pixel_height+p;
-	btn_theme := *hud_theme.button_theme;
+	lh := cast(float)g_app.font_height+p;
+	btn_theme := *g_app.theme.button_theme;
 	btn_theme.alignment = .Left;
-	label_theme := *hud_theme.label_theme;
+	label_theme := *g_app.theme.label_theme;
 	label_theme.alignment = .Left;
-	text_theme := hud_theme.text_input_theme;
+	text_theme := g_app.theme.text_input_theme;
 	text_theme.alignment = .Left;
-	text_theme.font = hud_font;
+	text_theme.font = g_app.font;
 
 	// details panel
 	rdetails := Rect.{r.x, r.y, r.w*.4, r.h};
