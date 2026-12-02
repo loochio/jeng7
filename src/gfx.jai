@@ -1,17 +1,6 @@
 // gfx.jai - 28 Sept 2025
-// Shaders n' shit
-
-
 
 // Texture asset GUID that we pull our colors from.
-
-//@CLEAN
-//GUID_TEXTURE_PALLET :: "T_pallet_0";
-//GUID_TEXTURE_PALLET :: "T_pallet_lost";
-//GUID_TEXTURE_PALLET :: "T_pallet_lost2";
-//GUID_TEXTURE_PALLET :: "T_pallet_pico9";
-//GUID_TEXTURE_PALLET :: "T_pallet_pink";
-
 GUID_PALLETS :: string.[
 	"T_pallet_0",
 	"T_pallet_lost",
@@ -58,8 +47,6 @@ shader_init :: () {
 	log("Reloading shaders.");
 	shader_load(*shader_smoke);
 	shader_load(*shader_pallet_tint);
-
-	//@TODO  remove the error log spam from the rendering loop
 }
 
 shader_load :: (shader : *Shader) {
@@ -283,5 +270,3 @@ draw_sprite :: (sprite : *Sprite, window_pos : Vector2, scale := Vector2.{1,1}, 
     color := sprite.tint * sprite.tint_mult;
     immediate_quad(p0, p1, p2, p3, color, uv0=uv0x, uv1=uv1x, uv2=uv2x, uv3=uv3x);
 }
-
-
